@@ -1,0 +1,10 @@
+.DS_Store
+build/
+cmake-build-*/
+.idea/
+.vscode/
+*.xcworkspace/
+xcuserdata/
+__pycache__/
+.venv/
+*.pyc

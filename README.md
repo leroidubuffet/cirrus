@@ -1,0 +1,34 @@
+# Cirrus
+
+A "glass box" mastering processor (VST3, AU, AAX, CLAP) built around verifiable delivery quality: true-peak accuracy, codec-aware delivery checks, measured aliasing and an assistant that only moves visible controls.
+
+## Status
+
+Phase 0 (foundations). Progress is tracked in GitHub Issues, grouped by milestone:
+
+| Milestone | Scope |
+| --- | --- |
+| Phase 0 | User research, legal review, signing accounts, reference machines, first decision records |
+| M0 | Repository, CI, offline renderer, golden files, BS.1770-5 meter |
+| M1 | Delivery limiter MVP: clipper, limiter with 8x true-peak detection, codec round trip, delivery report |
+| M2 | Full chain: EQ, resonance control, dynamics, colour, imaging |
+| M3 | Assistant: ARA2 analysis, reference matching, parameter estimation |
+
+A milestone closes only when all of its issues labelled `gate` are closed.
+
+## Documents
+
+- Design and implementation challenges: https://claude.ai/artifact/JyWu5C1jHJan8TkV5Kta5X
+- Development plan: https://claude.ai/artifact/EzYPq6eCVkpohMWGJTSGjB
+- Research (December 2026): [`docs/research`](docs/research)
+
+## Planned layout
+
+| Folder | Contents |
+| --- | --- |
+| `core/` | Pure C++ DSP library, unit tested |
+| `plugin/` | JUCE shell: formats, parameters, state, UI |
+| `reference/` | Python prototypes and golden outputs |
+| `tools/` | Offline CLI renderer, benchmark harness, ABX listening app |
+| `tests/` | Unit, golden-file, compliance, aliasing and host tests |
+| `docs/` | Algorithm specs, decision records, measurement methods, research |
