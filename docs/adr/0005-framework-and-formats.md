@@ -9,7 +9,7 @@ Cirrus must run in the main mastering hosts: Logic, Pro Tools, REAPER, Live, Cub
 
 ## Decision
 
-1. **Framework:** JUCE 8 for the plugin shell, UI and formats.
+1. **Framework:** JUCE 8 for the plugin shell, UI and formats, used under its AGPLv3 option to match the project licence.
 2. **Formats:** VST3, AU and AAX from JUCE; CLAP through clap-juce-extensions as an additional format.
 3. **DSP core:** a separate C++ library in `core/` with no JUCE dependency, used by the plugin, the offline CLI renderer and the test harness.
 4. **Platforms:** macOS (Apple Silicon and Intel) and Windows x64 from M0. Windows ARM64 is reconsidered after M1.
@@ -18,8 +18,8 @@ Cirrus must run in the main mastering hosts: Logic, Pro Tools, REAPER, Live, Cub
 
 ## Consequences
 
-- JUCE licensing terms must be confirmed for a commercial release.
-- AAX needs the Avid agreement and PACE signing (issue #4).
+- Cirrus is licensed under AGPLv3, so every dependency must be AGPLv3-compatible.
+- AAX needs the Avid agreement and PACE signing (issue #4), and the AAX SDK's terms must allow use in an open-source project (issue #58).
 - Keeping `core/` free of JUCE requires its own small utilities (FIFOs, smoothing, SIMD wrappers).
 
 ## Alternatives considered
