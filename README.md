@@ -22,6 +22,10 @@ A milestone closes only when all of its issues labelled `gate` are closed.
 - Development plan: https://claude.ai/artifact/EzYPq6eCVkpohMWGJTSGjB
 - Research (December 2026): [`docs/research`](docs/research)
 
+## License
+
+Cirrus is free software under the [GNU Affero General Public License v3.0](LICENSE). JUCE is used under its AGPLv3 option. Third-party dependencies must use licences compatible with AGPLv3.
+
 ## Planned layout
 
 | Folder | Contents |
