@@ -41,12 +41,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Ninja and ccache (macOS)
+      # Homebrew has no prebuilt packages for Intel Macs and would compile from source,
+      # so Ninja comes from pip and ccache is used on Apple Silicon only.
+      - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
-        run: brew install ninja ccache
+        run: pip3 install --break-system-packages ninja
 
-      - name: Cache ccache (macOS)
-        if: runner.os == 'macOS'
+      - name: Install ccache (macOS arm64)
+        if: matrix.arch == 'arm64'
+        run: brew install ccache
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: 1
+
+      - name: Cache ccache (macOS arm64)
+        if: matrix.arch == 'arm64'
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ccache
@@ -55,12 +63,13 @@ jobs:
 
       - name: Configure (macOS)
         if: runner.os == 'macOS'
-        run: >
-          cmake -S . -B build -G Ninja
-          -DCMAKE_BUILD_TYPE=Release
-          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }}
-          -DCMAKE_C_COMPILER_LAUNCHER=ccache
-          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+        run: |
+          LAUNCHER=""
+          if command -v ccache > /dev/null; then
+            LAUNCHER="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} $LAUNCHER
 
       - name: Configure (Windows)
         if: runner.os == 'Windows'
