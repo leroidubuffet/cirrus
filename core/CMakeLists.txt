@@ -1,0 +1,15 @@
+add_library(cirrus_core STATIC
+    src/Chain.cpp
+    src/Version.cpp)
+add_library(cirrus::core ALIAS cirrus_core)
+
+target_include_directories(cirrus_core PUBLIC include)
+target_compile_features(cirrus_core PUBLIC cxx_std_20)
+target_compile_definitions(cirrus_core PRIVATE CIRRUS_VERSION_STRING="${PROJECT_VERSION}")
+
+# Bit-for-bit recall (ADR 0004): no fast-math on audio paths.
+if(MSVC)
+    target_compile_options(cirrus_core PRIVATE /W4 /fp:precise)
+else()
+    target_compile_options(cirrus_core PRIVATE -Wall -Wextra -Wpedantic -fno-fast-math)
+endif()

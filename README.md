@@ -22,6 +22,20 @@ A milestone closes only when all of its issues labelled `gate` are closed.
 - Development plan: https://claude.ai/artifact/EzYPq6eCVkpohMWGJTSGjB
 - Research (December 2026): [`docs/research`](docs/research)
 
+## Building
+
+Requirements: CMake 3.22 or later, Ninja (optional), and Xcode on macOS or Visual Studio 2022 on Windows. JUCE 9, clap-juce-extensions and Catch2 are downloaded at configure time, pinned in `cmake/Dependencies.cmake`.
+
+```sh
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+Plugins are written to `build/plugin/Cirrus_artefacts/Release/` in VST3, AU, CLAP and Standalone formats. AAX is built only when `-DCIRRUS_AAX_SDK_PATH=/path/to/aax-sdk` is given (see issues #4 and #58). To build only the DSP core and its tests, pass `-DCIRRUS_BUILD_PLUGIN=OFF`.
+
+Plugin IDs are recorded in [`docs/plugin-ids.md`](docs/plugin-ids.md).
+
 ## License
 
 Cirrus is free software under the [GNU Affero General Public License v3.0](LICENSE). JUCE is used under its AGPLv3 option. Third-party dependencies must use licences compatible with AGPLv3.
