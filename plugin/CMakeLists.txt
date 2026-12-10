@@ -1,9 +1,6 @@
+# AAX is deferred until after 1.0 (ADR 0005). JUCE 9 bundles the AAX SDK,
+# so adding it later means appending AAX here plus PACE signing.
 set(CIRRUS_FORMATS VST3 AU Standalone)
-
-if(CIRRUS_AAX_SDK_PATH)
-    juce_set_aax_sdk_path(${CIRRUS_AAX_SDK_PATH})
-    list(APPEND CIRRUS_FORMATS AAX)
-endif()
 
 # Plugin identity is fixed at first release and must never change afterwards (ADR 0004).
 # The values are recorded in docs/plugin-ids.md.
@@ -21,7 +18,6 @@ juce_add_plugin(Cirrus
     EDITOR_WANTS_KEYBOARD_FOCUS FALSE
     VST3_CATEGORIES           Fx Mastering
     AU_MAIN_TYPE              kAudioUnitType_Effect
-    AAX_CATEGORY              AAX_ePlugInCategory_Dynamics
     COPY_PLUGIN_AFTER_BUILD   FALSE)
 
 clap_juce_extensions_plugin(TARGET Cirrus

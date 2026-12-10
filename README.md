@@ -1,6 +1,6 @@
 # Cirrus
 
-A "glass box" mastering processor (VST3, AU, AAX, CLAP) built around verifiable delivery quality: true-peak accuracy, codec-aware delivery checks, measured aliasing and an assistant that only moves visible controls.
+A "glass box" mastering processor (VST3, AU, CLAP) built around verifiable delivery quality: true-peak accuracy, codec-aware delivery checks, measured aliasing and an assistant that only moves visible controls.
 
 ## Status
 
@@ -32,7 +32,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-Plugins are written to `build/plugin/Cirrus_artefacts/Release/` in VST3, AU, CLAP and Standalone formats. AAX is built only when `-DCIRRUS_AAX_SDK_PATH=/path/to/aax-sdk` is given (see issues #4 and #58). To build only the DSP core and its tests, pass `-DCIRRUS_BUILD_PLUGIN=OFF`.
+Plugins are written to `build/plugin/Cirrus_artefacts/Release/` in VST3, AU, CLAP and Standalone formats. AAX (Pro Tools) is deferred until after 1.0; see ADR 0005. To build only the DSP core and its tests, pass `-DCIRRUS_BUILD_PLUGIN=OFF`.
 
 Plugin IDs are recorded in [`docs/plugin-ids.md`](docs/plugin-ids.md).
 

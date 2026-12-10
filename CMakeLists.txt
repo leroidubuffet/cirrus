@@ -10,7 +10,6 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 option(CIRRUS_BUILD_PLUGIN "Build the JUCE plugin (needs JUCE and clap-juce-extensions)" ON)
 option(CIRRUS_BUILD_TESTS "Build the unit tests" ON)
-set(CIRRUS_AAX_SDK_PATH "" CACHE PATH "Path to the Avid AAX SDK. AAX is built only when this is set.")
 
 include(cmake/Dependencies.cmake)
 
