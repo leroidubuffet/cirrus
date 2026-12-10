@@ -1,6 +1,9 @@
 add_library(cirrus_core STATIC
     src/Chain.cpp
-    src/Version.cpp)
+    src/Version.cpp
+    include/cirrus/core/Chain.h
+    include/cirrus/core/Realtime.h
+    include/cirrus/core/Version.h)
 add_library(cirrus::core ALIAS cirrus_core)
 
 target_include_directories(cirrus_core PUBLIC include)

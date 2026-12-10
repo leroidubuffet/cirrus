@@ -11,7 +11,7 @@ void Chain::prepare (const ProcessSpec& spec)
 
 void Chain::reset() noexcept {}
 
-void Chain::process (float* const* channels, int numChannels, int numSamples) noexcept
+void Chain::process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING
 {
     // Pass-through: the modules arrive in M1 and M2.
     (void) channels;
