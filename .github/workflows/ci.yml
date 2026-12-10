@@ -89,7 +89,10 @@ jobs:
           }
           fetch "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p "$pv"
           fetch "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p "$cv"
-          for z in *.zip; do unzip -qo "$z"; done
+          # Some Windows images ship without unzip; CMake can extract zip files too.
+          for z in *.zip; do
+            if command -v unzip > /dev/null; then unzip -qo "$z"; else cmake -E tar xf "$z"; fi
+          done
           for t in *.tar.gz; do
             if [ -e "$t" ]; then tar xzf "$t"; fi
           done
