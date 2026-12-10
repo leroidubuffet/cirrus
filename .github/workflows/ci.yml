@@ -89,30 +89,35 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: pluginval (strictness 10)
-        run: |
-          # pluginval needs absolute paths on macOS.
-          A="$PWD/build/plugin/Cirrus_artefacts/Release"
-          if [ "$RUNNER_OS" = macOS ]; then
-            PV=validators/pluginval.app/Contents/MacOS/pluginval
-            FORMATS="VST3/Cirrus.vst3 AU/Cirrus.component"
-          else
-            PV=$(find validators -type f -name pluginval.exe | head -1)
-            FORMATS="VST3/Cirrus.vst3"
-          fi
-          for f in $FORMATS; do
-            echo "::group::pluginval $f"
-            "$PV" --strictness-level 10 --validate-in-process --output-dir pluginval-logs --validate "$A/$f"
-            echo "::endgroup::"
-          done
-
-      - name: auval
+      - name: Install AU (macOS)
+        # macOS only finds Audio Units in the system plug-in folders.
         if: runner.os == 'macOS'
         run: |
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R build/plugin/Cirrus_artefacts/Release/AU/Cirrus.component ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
           auval -a > /dev/null
+
+      - name: pluginval (strictness 10)
+        run: |
+          # pluginval needs absolute paths on macOS.
+          A="$PWD/build/plugin/Cirrus_artefacts/Release"
+          PLUGINS=("$A/VST3/Cirrus.vst3")
+          if [ "$RUNNER_OS" = macOS ]; then
+            PV=validators/pluginval.app/Contents/MacOS/pluginval
+            PLUGINS+=("$HOME/Library/Audio/Plug-Ins/Components/Cirrus.component")
+          else
+            PV=$(find validators -type f -name pluginval.exe | head -1)
+          fi
+          for plugin in "${PLUGINS[@]}"; do
+            echo "::group::pluginval $plugin"
+            "$PV" --strictness-level 10 --validate-in-process --output-dir pluginval-logs --validate "$plugin"
+            echo "::endgroup::"
+          done
+
+      - name: auval
+        if: runner.os == 'macOS'
+        run: |
           auval -strict -v aufx Cms1 Crrs | tee auval.log
           grep -q "AU VALIDATION SUCCEEDED" auval.log
 
