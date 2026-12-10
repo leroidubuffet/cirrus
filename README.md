@@ -8,9 +8,9 @@ Phase 0 (foundations). Progress is tracked in GitHub Issues, grouped by mileston
 
 | Milestone | Scope |
 | --- | --- |
-| Phase 0 | User research, legal review, signing accounts, reference machines, first decision records |
+| Phase 0 | User research, legal review, reference machines, first decision records |
 | M0 | Repository, CI, offline renderer, golden files, BS.1770-5 meter |
-| M1 | Delivery limiter MVP: clipper, limiter with 8x true-peak detection, codec round trip, delivery report |
+| M1 | Delivery limiter MVP: clipper, limiter with 8x true-peak detection, codec round trip, delivery report, signed beta builds |
 | M2 | Full chain: EQ, resonance control, dynamics, colour, imaging |
 | M3 | Assistant: ARA2 analysis, reference matching, parameter estimation |
 
