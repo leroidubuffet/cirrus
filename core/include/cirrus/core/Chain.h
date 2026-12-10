@@ -1,5 +1,7 @@
 #pragma once
 
+#include "cirrus/core/Realtime.h"
+
 namespace cirrus::core
 {
 
@@ -24,7 +26,7 @@ public:
     void reset() noexcept;
 
     /** Processes audio in place. channels holds numChannels pointers to numSamples samples. */
-    void process (float* const* channels, int numChannels, int numSamples) noexcept;
+    void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
 
     /** Constant latency of the chain in samples (ADR 0002). */
     [[nodiscard]] int latencySamples() const noexcept { return 0; }

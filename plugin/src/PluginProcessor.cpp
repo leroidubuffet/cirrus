@@ -29,7 +29,7 @@ bool CirrusProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return layouts.getMainInputChannelSet() == out;
 }
 
-void CirrusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void CirrusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) CIRRUS_NONBLOCKING
 {
     juce::ScopedNoDenormals noDenormals;
 
