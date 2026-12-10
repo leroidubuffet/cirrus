@@ -79,8 +79,16 @@ jobs:
             macOS)   pv=pluginval_macOS.zip;   cv='*macos-universal.zip' ;;
             Windows) pv=pluginval_Windows.zip; cv='*windows.zip' ;;
           esac
-          gh release download "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p "$pv"
-          gh release download "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p "$cv"
+          # Retry: runners occasionally lose their connection to api.github.com.
+          fetch() {
+            for attempt in 1 2 3 4 5; do
+              gh release download "$@" --clobber && return 0
+              echo "Download failed (attempt $attempt), retrying"; sleep $((attempt * 10))
+            done
+            return 1
+          }
+          fetch "$PLUGINVAL_VERSION" -R Tracktion/pluginval -p "$pv"
+          fetch "$CLAP_VALIDATOR_VERSION" -R free-audio/clap-validator -p "$cv"
           for z in *.zip; do unzip -qo "$z"; done
           for t in *.tar.gz; do
             if [ -e "$t" ]; then tar xzf "$t"; fi
