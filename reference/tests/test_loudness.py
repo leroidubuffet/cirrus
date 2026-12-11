@@ -103,9 +103,9 @@ def test_short_input_has_no_readings():
     assert np.all(np.isneginf(m.momentary))
 
 
-def test_rejects_rates_not_divisible_into_100ms_hops():
+def test_rejects_rates_not_divisible_into_10ms_hops():
     with pytest.raises(ValueError):
-        loudness.measure(np.zeros((2, 1000)), 22051)
+        loudness.measure(np.zeros((2, 1000)), 22050 + 10)
 
 
 def test_lcg_noise_is_uniform_and_reproducible():

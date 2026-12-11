@@ -36,7 +36,7 @@ struct Series
     std::vector<double> momentary, shortTerm, psr;
 };
 
-/** Feeds audio one 100 ms hop at a time and records the per-hop readings. */
+/** Feeds audio one 10 ms hop at a time and records the per-hop readings. */
 Series runByHop (LoudnessMeter& meter, const Stereo& audio)
 {
     Series s;
@@ -283,7 +283,7 @@ TEST_CASE ("Readings start empty and reset clears them", "[loudness]")
 TEST_CASE ("Bad arguments are rejected in prepare", "[loudness]")
 {
     LoudnessMeter m;
-    CHECK_THROWS_AS (m.prepare (22051.0, 2), std::invalid_argument);
+    CHECK_THROWS_AS (m.prepare (22060.0, 2), std::invalid_argument);
     CHECK_THROWS_AS (m.prepare (48000.0, 0), std::invalid_argument);
     CHECK_THROWS_AS (m.prepare (48000.0, LoudnessMeter::maxChannels + 1), std::invalid_argument);
     CHECK_NOTHROW (m.prepare (48000.0, 6));

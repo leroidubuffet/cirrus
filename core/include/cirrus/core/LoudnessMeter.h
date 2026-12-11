@@ -18,16 +18,18 @@ struct BiquadCoefficients
     At 48 kHz they equal the coefficients printed in the Recommendation to within 1e-15. */
 std::array<BiquadCoefficients, 2> kWeightingCoefficients (double sampleRate) noexcept;
 
-/** True-peak oversampling factor: 4x below 96 kHz, 2x below 192 kHz, none above. */
+/** True-peak oversampling factor: 4x at every sample rate (more than BS.1770-5 requires above 48 kHz). */
 int truePeakOversampling (double sampleRate) noexcept;
 
 /** Loudness and true-peak meter after ITU-R BS.1770-5 and EBU Tech 3341 and 3342.
 
     The Python reference (reference/cirrus_ref/loudness.py) defines the behaviour,
     and the tests compare this class against its golden outputs. In short: audio is
-    measured in hops of 100 ms; after each hop the momentary (400 ms) and short-term
-    (3 s) values update; integrated loudness gates at -70 LUFS and -10 LU; loudness
-    range gates at -70 LUFS and -20 LU and takes the 95th minus the 10th percentile.
+    measured in hops of 10 ms; after each hop the momentary (400 ms) and short-term
+    (3 s) values update, fast enough for EBU Tech 3341's short-burst cases.
+    Integrated loudness and loudness range use blocks every 100 ms: integrated
+    loudness gates at -70 LUFS and -10 LU; loudness range gates at -70 LUFS and
+    -20 LU and takes the 95th minus the 10th percentile (Tech 3342).
 
     process() never allocates, locks or calls into the math library, so it is safe
     on the audio thread. Integrated loudness and loudness range come from histograms
@@ -40,7 +42,7 @@ class LoudnessMeter
 public:
     static constexpr int maxChannels = 8;
 
-    /** Allocates. sampleRate must be a whole multiple of 10 Hz; 1 to maxChannels channels.
+    /** Allocates. sampleRate must be a whole multiple of 100 Hz; 1 to maxChannels channels.
         Throws std::invalid_argument otherwise. Resets the meter and all channel weights to 1. */
     void prepare (double sampleRate, int numChannels);
 
@@ -97,8 +99,8 @@ private:
     double hopTruePeak_ = 0.0;
     double hopSamplePeak_ = 0.0;
 
-    // Last 30 hops.
-    static constexpr int ringSize = 30;
+    // Last 300 hops (3 s).
+    static constexpr int ringSize = 300;
     std::array<double, ringSize> energyRing_ {};
     std::array<double, ringSize> peakRing_ {};
     int ringPos_ = 0;

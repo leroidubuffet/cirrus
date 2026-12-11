@@ -58,7 +58,7 @@ def _row(values) -> np.ndarray:
 def _meter_goldens(sample_rate: int) -> list[Golden]:
     m = lambda: _program_measurement(sample_rate)  # noqa: E731
     base = f"loudness/program_{sample_rate}"
-    what = f"of signals.program({sample_rate}), one value per 100 ms hop"
+    what = f"of signals.program({sample_rate}), one value per 10 ms hop"
     return [
         Golden(f"{base}_momentary", sample_rate, f"Momentary loudness (LUFS) {what}",
                lambda: _row(m().momentary)),
