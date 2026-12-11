@@ -1,6 +1,97 @@
 {
   "format": "float32 little-endian, planar",
   "goldens": {
+    "loudness/program_44100_momentary": {
+      "channels": 1,
+      "description": "Momentary loudness (LUFS) of signals.program(44100), one value per 100 ms hop",
+      "file": "loudness/program_44100_momentary.f32",
+      "frames": 200,
+      "sample_rate": 44100
+    },
+    "loudness/program_44100_psr": {
+      "channels": 1,
+      "description": "PSR (dB) of signals.program(44100), one value per 100 ms hop",
+      "file": "loudness/program_44100_psr.f32",
+      "frames": 200,
+      "sample_rate": 44100
+    },
+    "loudness/program_44100_short_term": {
+      "channels": 1,
+      "description": "Short-term loudness (LUFS) of signals.program(44100), one value per 100 ms hop",
+      "file": "loudness/program_44100_short_term.f32",
+      "frames": 200,
+      "sample_rate": 44100
+    },
+    "loudness/program_44100_summary": {
+      "channels": 1,
+      "description": "Integrated (LUFS), LRA (LU), true peak (dBTP), sample peak (dBFS), PLR (dB) of signals.program(44100)",
+      "file": "loudness/program_44100_summary.f32",
+      "frames": 5,
+      "sample_rate": 44100
+    },
+    "loudness/program_48000_momentary": {
+      "channels": 1,
+      "description": "Momentary loudness (LUFS) of signals.program(48000), one value per 100 ms hop",
+      "file": "loudness/program_48000_momentary.f32",
+      "frames": 200,
+      "sample_rate": 48000
+    },
+    "loudness/program_48000_psr": {
+      "channels": 1,
+      "description": "PSR (dB) of signals.program(48000), one value per 100 ms hop",
+      "file": "loudness/program_48000_psr.f32",
+      "frames": 200,
+      "sample_rate": 48000
+    },
+    "loudness/program_48000_short_term": {
+      "channels": 1,
+      "description": "Short-term loudness (LUFS) of signals.program(48000), one value per 100 ms hop",
+      "file": "loudness/program_48000_short_term.f32",
+      "frames": 200,
+      "sample_rate": 48000
+    },
+    "loudness/program_48000_summary": {
+      "channels": 1,
+      "description": "Integrated (LUFS), LRA (LU), true peak (dBTP), sample peak (dBFS), PLR (dB) of signals.program(48000)",
+      "file": "loudness/program_48000_summary.f32",
+      "frames": 5,
+      "sample_rate": 48000
+    },
+    "loudness/program_96000_momentary": {
+      "channels": 1,
+      "description": "Momentary loudness (LUFS) of signals.program(96000), one value per 100 ms hop",
+      "file": "loudness/program_96000_momentary.f32",
+      "frames": 200,
+      "sample_rate": 96000
+    },
+    "loudness/program_96000_psr": {
+      "channels": 1,
+      "description": "PSR (dB) of signals.program(96000), one value per 100 ms hop",
+      "file": "loudness/program_96000_psr.f32",
+      "frames": 200,
+      "sample_rate": 96000
+    },
+    "loudness/program_96000_short_term": {
+      "channels": 1,
+      "description": "Short-term loudness (LUFS) of signals.program(96000), one value per 100 ms hop",
+      "file": "loudness/program_96000_short_term.f32",
+      "frames": 200,
+      "sample_rate": 96000
+    },
+    "loudness/program_96000_summary": {
+      "channels": 1,
+      "description": "Integrated (LUFS), LRA (LU), true peak (dBTP), sample peak (dBFS), PLR (dB) of signals.program(96000)",
+      "file": "loudness/program_96000_summary.f32",
+      "frames": 5,
+      "sample_rate": 96000
+    },
+    "signals/lcg_seed1_head": {
+      "channels": 1,
+      "description": "First 4096 samples of signals.lcg_noise with seed 1; pins the shared generator",
+      "file": "signals/lcg_seed1_head.f32",
+      "frames": 4096,
+      "sample_rate": 48000
+    },
     "signals/noise_m12dbfs_44k1": {
       "channels": 2,
       "description": "White noise, -12 dBFS RMS, stereo, 0.25 s, seed 1",
