@@ -288,3 +288,38 @@ TEST_CASE ("Bad arguments are rejected in prepare", "[loudness]")
     CHECK_THROWS_AS (m.prepare (48000.0, LoudnessMeter::maxChannels + 1), std::invalid_argument);
     CHECK_NOTHROW (m.prepare (48000.0, 6));
 }
+
+TEST_CASE ("True-peak kernel passes samples through on phase 0", "[loudness][truepeak]")
+{
+    const int factor = cirrus::core::truePeakOversampling (48000.0);
+    const auto h = cirrus::core::truePeakKernel (factor);
+    const auto method = cirrus::core::truePeakMethod (48000.0);
+    REQUIRE ((int) h.size() == method.kernelLength);
+
+    // Phase 0 taps are a unit impulse at the centre, so the meter can read samples directly.
+    const int centre = ((int) h.size() - 1) / 2;
+    for (int n = 0; n < (int) h.size(); n += factor)
+        CHECK (h[(std::size_t) n] == Approx (n == centre ? 1.0 : 0.0).margin (1e-12));
+
+    // Every other phase has unity gain at DC, within 0.001 dB (the window costs about 0.0002 dB).
+    for (int p = 1; p < factor; ++p)
+    {
+        double sum = 0.0;
+        for (int n = p; n < (int) h.size(); n += factor)
+            sum += h[(std::size_t) n];
+        CHECK (sum == Approx (1.0).margin (1e-4));
+    }
+}
+
+TEST_CASE ("Published true-peak method follows the ideal 4x limit", "[loudness][truepeak]")
+{
+    const auto m48 = cirrus::core::truePeakMethod (48000.0);
+    CHECK (m48.oversampling == 4);
+    CHECK (m48.tapsPerPhase == 48);
+    CHECK (m48.bandHz == 20000.0);
+    CHECK (m48.maxUnderReadDb == Approx (0.484).margin (0.001));
+
+    const auto m44 = cirrus::core::truePeakMethod (44100.0);
+    CHECK (m44.bandHz == Approx (19845.0));
+    CHECK (m44.maxUnderReadDb == Approx (0.564).margin (0.001));
+}

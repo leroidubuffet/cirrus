@@ -81,7 +81,7 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build -C Release --output-on-failure
 
-      - name: EBU loudness conformance (M0 gate, #16)
+      - name: EBU loudness conformance (M0 gate, #16) and true-peak error (#50)
         # Cases synthesized from EBU Tech 3341 and 3342. The official EBU files are
         # licensed for internal R&D only, so CI never downloads them (docs/conformance.md).
         shell: bash
@@ -89,13 +89,19 @@ jobs:
           cli=build/tools/cli/cirrus-cli
           if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
           "$cli" conformance --rate 48000 --json-out conformance-48000.json --markdown-out "$GITHUB_STEP_SUMMARY"
+          # Published true-peak error (docs/true-peak.md, #50), re-measured on every run.
+          for rate in 44100 48000 96000; do
+            "$cli" truepeak-error --rate $rate --check --json-out truepeak-error-$rate.json --markdown-out "$GITHUB_STEP_SUMMARY"
+          done
 
       - name: Upload conformance results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: conformance-${{ matrix.os }}
-          path: conformance-48000.json
+          path: |
+            conformance-48000.json
+            truepeak-error-*.json
           if-no-files-found: ignore
           retention-days: 90
 

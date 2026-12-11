@@ -71,7 +71,9 @@ if(TARGET cirrus_cli)
     # (issue #16). 48 kHz is the gate; the other rates guard rate-dependent code.
     foreach(rate 44100 48000 96000)
         add_test(NAME ebu_conformance_${rate} COMMAND ${cli} conformance --rate ${rate})
-        set_tests_properties(ebu_conformance_${rate} PROPERTIES LABELS conformance)
+        # The published true-peak error (docs/true-peak.md, issue #50) still holds.
+        add_test(NAME true_peak_error_${rate} COMMAND ${cli} truepeak-error --rate ${rate} --check)
+        set_tests_properties(ebu_conformance_${rate} true_peak_error_${rate} PROPERTIES LABELS conformance)
     endforeach()
 
     # The checks must fail when they should.
