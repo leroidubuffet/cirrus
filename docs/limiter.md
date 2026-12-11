@@ -39,9 +39,9 @@ Measured at 48 kHz with the default settings, recovery to within 0.1 dB of no re
 
 The audio is always delayed by the maximum lookahead given to `prepare` (240 samples at 48 kHz for 5 ms), whatever the Lookahead setting, and the gain is delayed to match. Changing the lookahead never changes the reported latency, as ADR 0002 requires. Prepared with a maximum of 0 ms, the limiter has no lookahead and no latency: it is the configuration for the Zero latency mode, at the cost of harder gain changes.
 
-## Detection: sample peak, for now
+## Detection
 
-This limiter controls sample peaks at the rate it runs at, and holds them exactly. It does not yet control peaks between samples. On full-band noise driven into it, the output's sample peak is −1.00 dBFS but its true peak reaches +5 dBTP. Issue #20 adds 8x true-peak detection and a measuring safety stage, which is what will make a dBTP ceiling hold.
+By default the limiter controls sample peaks at the rate it runs at, and holds them exactly. That does not control the peaks between samples: on full-band noise driven into it, the output's sample peak is −1.00 dBFS but its true peak reaches +5 dBTP. Two interpolating detectors (`PeakDetection::truePeakInBlock` and `truePeak8x`) add the points between samples. The delivery limiter uses both to hold a dBTP ceiling; see [true-peak-limiting.md](true-peak-limiting.md).
 
 ## Other details
 

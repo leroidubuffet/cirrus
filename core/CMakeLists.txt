@@ -4,12 +4,14 @@ add_library(cirrus_core STATIC
     src/Limiter.cpp
     src/LoudnessMeter.cpp
     src/OversampledBlock.cpp
+    src/TruePeakLimiter.cpp
     src/Version.cpp
     include/cirrus/core/Chain.h
     include/cirrus/core/Clipper.h
     include/cirrus/core/Limiter.h
     include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/OversampledBlock.h
+    include/cirrus/core/TruePeakLimiter.h
     include/cirrus/core/Realtime.h
     include/cirrus/core/Version.h)
 add_library(cirrus::core ALIAS cirrus_core)

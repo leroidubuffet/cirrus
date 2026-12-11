@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import clipper, limiter, loudness, oversampling, signals
+from . import clipper, limiter, loudness, oversampling, signals, true_peak
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -141,6 +141,29 @@ def _limiter_goldens() -> list[Golden]:
     ]
 
 
+def _true_peak_goldens() -> list[Golden]:
+    def half(rate):
+        return _limiter_input(rate)[:, : rate // 2]
+
+    def safety(rate):
+        x = half(rate)
+        return true_peak.limit_with_detector(x, rate, true_peak.meter_kernel(), 8, -1.0 - true_peak.SAFETY_MARGIN_DB,
+                                             true_peak.SAFETY_LOOKAHEAD_MS, true_peak.SAFETY_RELEASE_MS, 0.0,
+                                             true_peak.SAFETY_LOOKAHEAD_MS)
+
+    what = "0.5 s of the stereo program times 4 from 1.5 s"
+    return [
+        Golden("true_peak/limit_44100", 44100, f"Delivery limiter, -1 dBTP, defaults: {what}",
+               lambda: true_peak.limit(half(44100), 44100)),
+        Golden("true_peak/limit_48000", 48000, f"Delivery limiter, -1 dBTP, defaults: {what}",
+               lambda: true_peak.limit(half(48000), 48000)),
+        Golden("true_peak/limit_96000", 96000, f"Delivery limiter, -2 dBTP, lookahead 2 ms, release 100 ms: {what}",
+               lambda: true_peak.limit(half(96000), 96000, -2.0, 2.0, 100.0, 1.0)),
+        Golden("true_peak/safety_48000", 48000, f"Safety stage alone (8x meter-kernel detector): {what}",
+               lambda: safety(48000)),
+    ]
+
+
 # Every golden file the C++ tests use. Add new ones here, never edit files by hand.
 GOLDENS: list[Golden] = [
     Golden("signals/sine_997hz_m20dbfs_48k", 48000,
@@ -161,6 +184,7 @@ GOLDENS: list[Golden] = [
     *_oversampling_goldens(96000, "iir"),
     *_clipper_goldens(),
     *_limiter_goldens(),
+    *_true_peak_goldens(),
 ]
 
 

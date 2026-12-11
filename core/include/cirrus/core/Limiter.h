@@ -8,28 +8,35 @@ namespace cirrus::core
 {
 struct LimiterSettings
 {
-    double ceilingDb = -1.0;   ///< sample-peak ceiling, -24 to 0 dBFS
+    double ceilingDb = -1.0;   ///< -24 to 0 dB, of whatever the detector measures
     double lookaheadMs = 5.0;  ///< 1 ms to the maximum given to prepare()
     double releaseMs = 40.0;   ///< fast-stage release, 1 to 2000 ms
     double adaptive = 1.0;     ///< 0 to 1: how much the slow stage takes over on sustained overload
 };
 
-/** Two-stage lookahead limiter (issue #19).
+/** What the limiter measures (issue #20). */
+enum class PeakDetection
+{
+    samplePeak,      ///< |x| at the rate the limiter runs at
+    truePeakInBlock, ///< inside the oversampled block: plus one halfband-interpolated point between samples
+    truePeak8x       ///< at the base rate: plus the 7 points between samples of the 8x meter kernel
+};
+
+/** Two-stage lookahead limiter (issues #19 and #20).
 
     Per-sample required gain, sliding minimum over the lookahead, a slow stage
     for adaptive release and a fast stage with the set release, then two
     cascaded box filters no longer than the hold. The audio is delayed so the
-    gain is already down when a peak arrives, and the output never exceeds
-    the ceiling. The Python reference (reference/cirrus_ref/limiter.py)
-    explains the design; tests compare this class against its golden outputs.
+    gain is already down when a peak arrives, and no detected peak exceeds the
+    ceiling. The Python references (reference/cirrus_ref/limiter.py and
+    true_peak.py) explain the design; tests compare this class against their
+    golden outputs.
 
-    Latency is the maximum lookahead given to prepare(), whatever the lookahead
-    setting, so changing the setting never changes reported latency
-    (ADR 0002). Prepared with a maximum of 0 ms, the limiter has no lookahead
-    and no latency.
-
-    The detector here is the sample peak at the rate the limiter runs at. True-peak
-    detection at 8x is issue #20.
+    The interpolating detectors need a few samples of future input, so they add
+    a fixed delay. Latency is the maximum lookahead given to prepare() plus that
+    delay, whatever the lookahead setting, so changing the setting never changes
+    reported latency (ADR 0002). Prepared with a maximum of 0 ms and sample-peak
+    detection, the limiter has no latency.
 */
 class Limiter
 {
@@ -38,8 +45,11 @@ public:
     static constexpr double slowAttackMs = 400.0;
     static constexpr double slowReleaseMs = 500.0;
 
-    /** Allocates. Throws std::invalid_argument for a bad rate, channel count or maximum lookahead. */
-    void prepare (double sampleRate, int numChannels, double maxLookaheadMs = defaultMaxLookaheadMs);
+    /** Allocates. Throws std::invalid_argument for a bad rate, channel count, maximum lookahead
+        or block factor. blockFactor is the oversampled block's factor when detection is
+        truePeakInBlock (the limiter then runs at sampleRate = base rate * blockFactor). */
+    void prepare (double sampleRate, int numChannels, double maxLookaheadMs = defaultMaxLookaheadMs,
+                  PeakDetection detection = PeakDetection::samplePeak, int blockFactor = 1);
 
     /** Clamps out-of-range values (see LimiterSettings). Safe between process() calls. */
     void setSettings (const LimiterSettings& settings) noexcept;
@@ -47,8 +57,9 @@ public:
 
     void reset() noexcept;
 
-    int latencySamples() const noexcept { return maxLookahead_; }
+    int latencySamples() const noexcept { return maxLookahead_ + detectorDelay_; }
     int lookaheadSamples() const noexcept { return lookahead_; }
+    int detectorDelay() const noexcept { return detectorDelay_; }
 
     /** Processes in place. A non-finite input sample is output as 0. */
     void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
@@ -67,6 +78,7 @@ private:
     };
 
     void rebuildGainPath() noexcept;
+    double gainFor (double peak) noexcept CIRRUS_NONBLOCKING;
     static int toSamples (double ms, double sampleRate) noexcept;
 
     double sampleRate_ = 48000.0;
@@ -76,18 +88,26 @@ private:
     LimiterSettings settings_;
     double ceiling_ = 1.0, attack_ = 0.0, slowRelease_ = 0.0, release_ = 0.0;
 
-    // Ring of required gains, D + 1 long; and of smoothed gains, D + 1 long.
-    std::vector<double> required_, smoothed_;
-    // Monotonic deque for the sliding minimum: indices into the running sample count.
+    // Gain path, indexed by core steps (input samples minus the detector delay).
+    std::vector<double> required_, smoothed_;  // rings, D + 1 long
     std::vector<long long> dequeIndex_;
     std::vector<double> dequeValue_;
     int dequeHead_ = 0, dequeSize_ = 0;
-    long long n_ = 0;
-
+    long long core_ = 0;
     double slow_ = 1.0, fast_ = 1.0;
     Box box1_, box2_;
 
-    std::vector<std::vector<float>> audio_;  // per channel, D + 1 long
+    // Interpolating detector.
+    PeakDetection detection_ = PeakDetection::samplePeak;
+    int factor_ = 1, detectorDelay_ = 0, span_ = 1, centreTap_ = 0;  // span: input samples a point can depend on
+    std::vector<double> phaseTaps_;              // (factor - 1) phases * span, oldest input first
+    std::vector<std::vector<double>> window_;    // per channel, 2 * span (mirrored ring)
+    int windowPos_ = 0;
+    long long lastNonFinite_ = -1000000000LL;
+    double segmentPrevious_ = 0.0;
+
+    long long n_ = 0;                           // input samples seen
+    std::vector<std::vector<float>> audio_;     // per channel, D + delay + 1 long
     double lastReductionDb_ = 0.0;
 };
 } // namespace cirrus::core

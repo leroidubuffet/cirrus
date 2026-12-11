@@ -120,6 +120,11 @@ namespace
     }
 } // namespace
 
+std::vector<double> halfbandKernel (double transition)
+{
+    return firHalfband (transition);
+}
+
 int oversamplingFactor (double sampleRate) noexcept
 {
     if (sampleRate < 88200.0)
