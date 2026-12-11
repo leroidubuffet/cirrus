@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import clipper, limiter, loudness, oversampling, signals, true_peak
+from . import clipper, dither, limiter, loudness, oversampling, signals, true_peak
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -164,6 +164,25 @@ def _true_peak_goldens() -> list[Golden]:
     ]
 
 
+def _dither_input(rate: int) -> np.ndarray:
+    """0.25 s of the stereo program times 2^-6: exact in float32, so C++ starts from the same values."""
+    return signals.program(rate)[:, : rate // 4].astype(np.float64) * 2.0 ** -6
+
+
+def _dither_goldens() -> list[Golden]:
+    what = "0.25 s of the stereo program times 2^-6"
+    return [
+        Golden("dither/flat16_44100", 44100, f"16-bit TPDF, no shaping: {what}",
+               lambda: dither.reduce(_dither_input(44100), 44100, 16)),
+        Golden("dither/shaped16_44100", 44100, f"16-bit TPDF, Lipshitz 5-tap shaping: {what}",
+               lambda: dither.reduce(_dither_input(44100), 44100, 16, shaped=True)),
+        Golden("dither/shaped16_96000", 96000, f"16-bit TPDF, second-order shaping: {what}",
+               lambda: dither.reduce(_dither_input(96000), 96000, 16, shaped=True)),
+        Golden("dither/flat24_48000", 48000, f"24-bit TPDF, no shaping: {what}",
+               lambda: dither.reduce(_dither_input(48000), 48000, 24)),
+    ]
+
+
 # Every golden file the C++ tests use. Add new ones here, never edit files by hand.
 GOLDENS: list[Golden] = [
     Golden("signals/sine_997hz_m20dbfs_48k", 48000,
@@ -185,6 +204,7 @@ GOLDENS: list[Golden] = [
     *_clipper_goldens(),
     *_limiter_goldens(),
     *_true_peak_goldens(),
+    *_dither_goldens(),
 ]
 
 

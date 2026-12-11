@@ -22,6 +22,34 @@
       "frames": 2048,
       "sample_rate": 192000
     },
+    "dither/flat16_44100": {
+      "channels": 2,
+      "description": "16-bit TPDF, no shaping: 0.25 s of the stereo program times 2^-6",
+      "file": "dither/flat16_44100.f32",
+      "frames": 11025,
+      "sample_rate": 44100
+    },
+    "dither/flat24_48000": {
+      "channels": 2,
+      "description": "24-bit TPDF, no shaping: 0.25 s of the stereo program times 2^-6",
+      "file": "dither/flat24_48000.f32",
+      "frames": 12000,
+      "sample_rate": 48000
+    },
+    "dither/shaped16_44100": {
+      "channels": 2,
+      "description": "16-bit TPDF, Lipshitz 5-tap shaping: 0.25 s of the stereo program times 2^-6",
+      "file": "dither/shaped16_44100.f32",
+      "frames": 11025,
+      "sample_rate": 44100
+    },
+    "dither/shaped16_96000": {
+      "channels": 2,
+      "description": "16-bit TPDF, second-order shaping: 0.25 s of the stereo program times 2^-6",
+      "file": "dither/shaped16_96000.f32",
+      "frames": 24000,
+      "sample_rate": 96000
+    },
     "limiter/default_48000": {
       "channels": 2,
       "description": "Ceiling -1 dB, lookahead 5 ms, release 40 ms, adaptive 1: 1 s of the stereo program times 4 from 1.5 s",

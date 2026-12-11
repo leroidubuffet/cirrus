@@ -1,6 +1,7 @@
 add_library(cirrus_core STATIC
     src/Chain.cpp
     src/Clipper.cpp
+    src/Dither.cpp
     src/Limiter.cpp
     src/LoudnessMeter.cpp
     src/OversampledBlock.cpp
@@ -8,6 +9,7 @@ add_library(cirrus_core STATIC
     src/Version.cpp
     include/cirrus/core/Chain.h
     include/cirrus/core/Clipper.h
+    include/cirrus/core/Dither.h
     include/cirrus/core/Limiter.h
     include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/OversampledBlock.h
