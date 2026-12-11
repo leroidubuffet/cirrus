@@ -7,7 +7,7 @@ Offline tools. They link `core/` directly, never JUCE (ADR 0005). The benchmark 
 Runs the DSP core on WAV files (issue #11). It is built with the rest of the project (`-DCIRRUS_BUILD_TOOLS=ON`, the default) and ends up at `build/tools/cli/cirrus-cli`.
 
 ```sh
-cirrus-cli render chain in.wav out.wav            # process a file with a core module
+cirrus-cli render chain in.wav out.wav            # process a file with a core module (see `modules`)
 cirrus-cli measure master.wav                     # loudness, LRA, true peak, PLR, PSR
 cirrus-cli measure master.wav --json              # the same, as JSON
 cirrus-cli compare out.wav expected.wav --tolerance-db -120

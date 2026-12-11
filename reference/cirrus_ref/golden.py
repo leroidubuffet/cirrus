@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import loudness, oversampling, signals
+from . import clipper, loudness, oversampling, signals
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -97,6 +97,31 @@ def _oversampling_goldens(sample_rate: int, mode: str) -> list[Golden]:
     ]
 
 
+def _clipper_input() -> np.ndarray:
+    """2048 samples at 192 kHz: a 3 kHz sine at 1.6 plus LCG noise at 0.2, mono."""
+    n = np.arange(2048)
+    tone = 1.6 * np.sin(2 * np.pi * 3000.0 * n / 192000.0)
+    return (tone + 0.2 * signals.lcg_noise(2048, 5).astype(np.float64)).astype(np.float32)[np.newaxis, :]
+
+
+def _clipper_goldens() -> list[Golden]:
+    what = "of clipper_input (3 kHz sine at 1.6 plus LCG noise seed 5 at 0.2, 192 kHz)"
+    chain = "first 4096 frames of the 48 kHz stereo program times 4, linear-phase 4x block around the clipper"
+
+    def through_block():
+        x = signals.program(48000)[:, :4096].astype(np.float64) * 4.0
+        o = oversampling.Oversampler(48000, "linear", clipper.LATENCY_OVERSAMPLED)
+        return o.down(clipper.clip(o.up(x), -1.0, 0.0))
+
+    return [
+        Golden("clipper/hard", 192000, f"Hard clip at -1 dBFS {what}",
+               lambda: clipper.clip(_clipper_input(), -1.0, 0.0)),
+        Golden("clipper/soft", 192000, f"Knee 0.5 at -1 dBFS, drive +3 dB, {what}",
+               lambda: clipper.clip(_clipper_input(), -1.0, 0.5, 3.0)),
+        Golden("clipper/hard_in_block_48000", 48000, f"Hard clip at -1 dBFS: {chain}", through_block),
+    ]
+
+
 # Every golden file the C++ tests use. Add new ones here, never edit files by hand.
 GOLDENS: list[Golden] = [
     Golden("signals/sine_997hz_m20dbfs_48k", 48000,
@@ -115,6 +140,7 @@ GOLDENS: list[Golden] = [
     *_oversampling_goldens(44100, "iir"),
     *_oversampling_goldens(96000, "linear"),
     *_oversampling_goldens(96000, "iir"),
+    *_clipper_goldens(),
 ]
 
 

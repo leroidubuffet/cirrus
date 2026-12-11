@@ -129,7 +129,8 @@ int oversamplingFactor (double sampleRate) noexcept
     return 1;
 }
 
-void OversampledBlock::prepare (double sampleRate, int maxBlockSize, int numChannels, OversamplingMode mode)
+void OversampledBlock::prepare (double sampleRate, int maxBlockSize, int numChannels, OversamplingMode mode,
+                                int innerLatency)
 {
     if (! (sampleRate > 0.0))
         throw std::invalid_argument ("OversampledBlock: sample rate must be positive");
@@ -137,6 +138,8 @@ void OversampledBlock::prepare (double sampleRate, int maxBlockSize, int numChan
         throw std::invalid_argument ("OversampledBlock: block size must be at least 1");
     if (numChannels < 1 || numChannels > maxChannels)
         throw std::invalid_argument ("OversampledBlock: unsupported channel count");
+    if (innerLatency < 0)
+        throw std::invalid_argument ("OversampledBlock: inner latency cannot be negative");
 
     sampleRate_ = sampleRate;
     maxBlockSize_ = maxBlockSize;
@@ -165,6 +168,7 @@ void OversampledBlock::prepare (double sampleRate, int maxBlockSize, int numChan
             (i % 2 == 0 ? iirA_ : iirB_)[(std::size_t) s].push_back (c[i]);
     }
 
+    delay += innerLatency;
     if (mode == OversamplingMode::linearPhase)
     {
         padLength_ = (factor_ - delay % factor_) % factor_;
@@ -173,7 +177,7 @@ void OversampledBlock::prepare (double sampleRate, int maxBlockSize, int numChan
     else
     {
         padLength_ = 0;
-        latency_ = 0;
+        latency_ = factor_ == 1 ? innerLatency : 0;
     }
 
     const auto osLength = (std::size_t) (maxBlockSize * factor_);

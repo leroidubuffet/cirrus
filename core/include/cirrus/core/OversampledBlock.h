@@ -39,8 +39,11 @@ class OversampledBlock
 public:
     static constexpr int maxChannels = 8;
 
-    /** Allocates. Throws std::invalid_argument for a bad rate, block size or channel count. */
-    void prepare (double sampleRate, int maxBlockSize, int numChannels, OversamplingMode mode);
+    /** Allocates. Throws std::invalid_argument for a bad rate, block size or channel count.
+        innerLatency is the delay, in oversampled samples, of the processing run inside the
+        block (Clipper::latencyOversampled, for example). In linearPhase mode the block pads
+        so the total stays a whole number of base-rate samples, and reports it. */
+    void prepare (double sampleRate, int maxBlockSize, int numChannels, OversamplingMode mode, int innerLatency = 0);
 
     /** Clears all filter state. */
     void reset() noexcept;
@@ -50,8 +53,9 @@ public:
     OversamplingMode mode() const noexcept { return mode_; }
     int numChannels() const noexcept { return numChannels_; }
 
-    /** Latency in base-rate samples. Exact in linearPhase mode (the round trip is a pure delay
-        of this many samples in the passband); 0 in lowLatency mode. */
+    /** Latency in base-rate samples, including innerLatency. Exact in linearPhase mode (the round
+        trip is a pure delay of this many samples in the passband). In lowLatency mode it is 0, or
+        innerLatency at 1x where that delay is whole samples. */
     int latencySamples() const noexcept { return latency_; }
 
     /** Converts numSamples (at most maxBlockSize) base-rate samples per channel up into the
