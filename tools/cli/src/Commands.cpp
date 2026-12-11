@@ -5,6 +5,7 @@
 #include "WavFile.h"
 
 #include <cirrus/core/Chain.h>
+#include <cirrus/core/Clipper.h>
 #include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/OversampledBlock.h>
 
@@ -101,7 +102,26 @@ namespace
                             },
                             [block] (float* const* ch, int, int s) { block->process (ch, s, [] (float* const*, int, int) {}); } };
         };
+        // The clipper at -1 dBFS inside the linear-phase block, as the delivery chain will run it.
+        const auto clip = [] (double knee, const char* description)
+        {
+            auto block = std::make_shared<core::OversampledBlock>();
+            auto clipper = std::make_shared<core::Clipper>();
+            return Module { description,
+                            [block, clipper, knee] (const Audio& a, int blockSize)
+                            {
+                                block->prepare (a.sampleRate, blockSize, a.numChannels(), core::OversamplingMode::linearPhase,
+                                                core::Clipper::latencyOversampled);
+                                clipper->prepare (a.numChannels());
+                                clipper->setSettings ({ -1.0, knee, 0.0 });
+                                return block->latencySamples();
+                            },
+                            [block, clipper] (float* const* ch, int, int s)
+                            { block->process (ch, s, [&] (float* const* os, int c, int n) { clipper->process (os, c, n); }); } };
+        };
         return {
+            { "clip-hard", clip (0.0, "Hard clipper at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
+            { "clip-soft", clip (0.5, "Soft clipper (knee 0.5) at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
             { "oversample-linear", oversample (core::OversamplingMode::linearPhase,
                                                "Oversampled block, linear phase, nothing inside (conversion only)") },
             { "oversample-iir", oversample (core::OversamplingMode::lowLatency,

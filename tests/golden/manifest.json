@@ -1,6 +1,27 @@
 {
   "format": "audio: float32 little-endian, planar (.f32); values: JSON, null for -inf (.json)",
   "goldens": {
+    "clipper/hard": {
+      "channels": 1,
+      "description": "Hard clip at -1 dBFS of clipper_input (3 kHz sine at 1.6 plus LCG noise seed 5 at 0.2, 192 kHz)",
+      "file": "clipper/hard.f32",
+      "frames": 2048,
+      "sample_rate": 192000
+    },
+    "clipper/hard_in_block_48000": {
+      "channels": 2,
+      "description": "Hard clip at -1 dBFS: first 4096 frames of the 48 kHz stereo program times 4, linear-phase 4x block around the clipper",
+      "file": "clipper/hard_in_block_48000.f32",
+      "frames": 4096,
+      "sample_rate": 48000
+    },
+    "clipper/soft": {
+      "channels": 1,
+      "description": "Knee 0.5 at -1 dBFS, drive +3 dB, of clipper_input (3 kHz sine at 1.6 plus LCG noise seed 5 at 0.2, 192 kHz)",
+      "file": "clipper/soft.f32",
+      "frames": 2048,
+      "sample_rate": 192000
+    },
     "loudness/program_44100_momentary": {
       "channels": 1,
       "description": "Momentary loudness (LUFS) of signals.program(44100), one value per 10 ms hop",

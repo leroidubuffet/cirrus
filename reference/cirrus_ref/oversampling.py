@@ -138,7 +138,9 @@ def _allpass_chain(coefs: list[float], x: np.ndarray) -> np.ndarray:
 class Oversampler:
     """Up and down conversion of planar audio shaped (channels, frames)."""
 
-    def __init__(self, sample_rate: float, mode: str = "linear"):
+    def __init__(self, sample_rate: float, mode: str = "linear", inner_latency: int = 0):
+        """inner_latency: delay in oversampled samples added by the processing inside the
+        block (for example the clipper's 3); linear mode pads so the total stays whole."""
         if mode not in ("linear", "iir"):
             raise ValueError("mode must be 'linear' or 'iir'")
         self.mode = mode
@@ -148,9 +150,12 @@ class Oversampler:
         self.iir = [iir_halfband(stage_transition(s + 1)) for s in range(self.stages)]
 
         # Delay at the top rate, padded to whole base-rate samples (linear mode only).
-        delay = sum((len(h) - 1) * 2 ** (self.stages - s - 1) for s, h in enumerate(self.fir))
+        delay = sum((len(h) - 1) * 2 ** (self.stages - s - 1) for s, h in enumerate(self.fir)) + inner_latency
         self.pad = (-delay) % self.factor if mode == "linear" else 0
         self.latency = (delay + self.pad) // self.factor if mode == "linear" else 0
+        # Low-latency mode reports 0 but the inner delay still exists; at 1x it is whole samples.
+        if mode == "iir" and self.factor == 1:
+            self.latency = inner_latency
 
     def up(self, x: np.ndarray) -> np.ndarray:
         y = np.asarray(x, dtype=np.float64)
