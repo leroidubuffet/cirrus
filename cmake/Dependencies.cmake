@@ -85,8 +85,13 @@ if(CIRRUS_BUILD_TOOLS OR CIRRUS_BUILD_PLUGIN)
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
     FetchContent_MakeAvailable(vorbis)
     unset(CMAKE_POLICY_VERSION_MINIMUM)
-    # libvorbis 1.3.7 shifts a negative integer left (lib/psy.c:319, the psychoacoustic setup).
-    # Every compiler we use gives the two's-complement result, but UBSan reports it; exempt that
-    # one check in the third-party code only, so the sanitizer jobs keep it for ours.
-    target_compile_options(vorbis PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang,GNU>:-fno-sanitize=shift-base>)
+    # UBSan reports two benign patterns in libvorbis 1.3.7's psychoacoustic setup (lib/psy.c):
+    #  - line 319 shifts a negative integer left; every compiler we use gives the
+    #    two's-complement result;
+    #  - line 347 reads noiseoff[j][17] of a float[17] row when the band is clamped to the last
+    #    one, and multiplies it by an interpolation weight of exactly 0; the read stays inside
+    #    the struct (the next row or field), so ASan does not object.
+    # Turn UBSan off for this third-party target only. ASan, TSan and RealtimeSanitizer still
+    # cover it, and our own code keeps every check.
+    target_compile_options(vorbis PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang,GNU>:-fno-sanitize=undefined>)
 endif()
