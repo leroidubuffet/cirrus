@@ -85,4 +85,8 @@ if(CIRRUS_BUILD_TOOLS OR CIRRUS_BUILD_PLUGIN)
     set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
     FetchContent_MakeAvailable(vorbis)
     unset(CMAKE_POLICY_VERSION_MINIMUM)
+    # libvorbis 1.3.7 shifts a negative integer left (lib/psy.c:319, the psychoacoustic setup).
+    # Every compiler we use gives the two's-complement result, but UBSan reports it; exempt that
+    # one check in the third-party code only, so the sanitizer jobs keep it for ours.
+    target_compile_options(vorbis PRIVATE $<$<C_COMPILER_ID:Clang,AppleClang,GNU>:-fno-sanitize=shift-base>)
 endif()
