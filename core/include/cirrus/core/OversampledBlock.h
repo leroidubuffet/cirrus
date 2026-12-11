@@ -13,6 +13,11 @@ enum class OversamplingMode
     lowLatency    ///< IIR allpass halfbands; minimum phase, reports 0 latency. Zero-latency mode.
 };
 
+/** The Kaiser-windowed FIR halfband the linear-phase block uses: unity DC gain, 4k + 3 taps,
+    at least 120 dB of stopband attenuation. transition is the half-width of the transition
+    band around 0.25, in cycles per sample at the output rate. */
+std::vector<double> halfbandKernel (double transition);
+
 /** 4x below 88.2 kHz, 2x below 176.4 kHz, 1x above (ADR 0001). */
 int oversamplingFactor (double sampleRate) noexcept;
 

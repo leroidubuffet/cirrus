@@ -53,7 +53,7 @@ Above about 0.45 fs the filter's own roll-off adds to the error: at 48 kHz an is
 
 ## What this means for a ceiling
 
-A reading from this meter can be low by up to the published figure: at 48 kHz, a peak measured at −1.0 dBTP can really be as high as about −0.5 dBTP for content up to 20 kHz. That is why the delivery limiter (#20) will detect peaks at 8x and leave a safety margin, rather than rely on a 4x reading alone. Lossy encoding can raise peaks further, which is a separate check (#22).
+A reading from this meter can be low by up to the published figure: at 48 kHz, a peak measured at −1.0 dBTP can really be as high as about −0.5 dBTP for content up to 20 kHz. That is why the delivery limiter detects peaks at 8x and adds a measuring safety stage, rather than relying on a 4x reading alone; see [true-peak-limiting.md](true-peak-limiting.md). Lossy encoding can raise peaks further, which is a separate check (#22).
 
 ## Reproducing it
 

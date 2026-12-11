@@ -9,6 +9,7 @@
 #include <cirrus/core/Limiter.h>
 #include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/OversampledBlock.h>
+#include <cirrus/core/TruePeakLimiter.h>
 
 #include <algorithm>
 #include <cmath>
@@ -121,8 +122,17 @@ namespace
                             { block->process (ch, s, [&] (float* const* os, int c, int n) { clipper->process (os, c, n); }); } };
         };
         auto limiter = std::make_shared<core::Limiter>();
+        auto truePeakLimiter = std::make_shared<core::TruePeakLimiter>();
         return {
-            { "limit", Module { "Lookahead limiter: ceiling -1 dBFS sample peak, 5 ms lookahead, 40 ms release, adaptive",
+            { "limit-tp", Module { "Delivery limiter: -1 dBTP ceiling (8x detection, safety stage), 5 ms lookahead, 40 ms release, adaptive",
+                                   [truePeakLimiter] (const Audio& a, int blockSize)
+                                   {
+                                       truePeakLimiter->prepare (a.sampleRate, blockSize, a.numChannels());
+                                       truePeakLimiter->setSettings ({});
+                                       return truePeakLimiter->latencySamples();
+                                   },
+                                   [truePeakLimiter] (float* const* ch, int c, int s) { truePeakLimiter->process (ch, c, s); } } },
+            { "limit", Module { "Sample-peak limiter: ceiling -1 dBFS, 5 ms lookahead, 40 ms release, adaptive",
                                 [limiter] (const Audio& a, int)
                                 {
                                     limiter->prepare (a.sampleRate, a.numChannels());

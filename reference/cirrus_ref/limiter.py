@@ -66,15 +66,19 @@ def _box(x: np.ndarray, length: int) -> np.ndarray:
 
 def limit(x: np.ndarray, sample_rate: float, ceiling_db: float = -1.0, lookahead_ms: float = 5.0,
           release_ms: float = 40.0, adaptive: float = 1.0,
-          max_lookahead_ms: float = MAX_LOOKAHEAD_MS) -> tuple[np.ndarray, np.ndarray]:
-    """Limit planar audio (channels, frames). Returns (output, applied gain)."""
+          max_lookahead_ms: float = MAX_LOOKAHEAD_MS,
+          detector: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Limit planar audio (channels, frames). Returns (output, applied gain).
+
+    detector: optional peak level per frame to limit on instead of the linked
+    sample peak (true-peak detection, issue #20)."""
     x = np.asarray(x, dtype=np.float64)
     c = 10.0 ** (ceiling_db / 20.0)
     d = lookahead_samples(max_lookahead_ms, sample_rate)
     lookahead = min(lookahead_samples(lookahead_ms, sample_rate), d)
     frames = x.shape[1]
 
-    peak = np.max(np.abs(x), axis=0)
+    peak = np.max(np.abs(x), axis=0) if detector is None else np.asarray(detector, dtype=np.float64)
     with np.errstate(divide="ignore", invalid="ignore"):
         r = np.where(peak <= c, 1.0, c / peak)
     r = np.where(np.isfinite(peak), r, 0.0)

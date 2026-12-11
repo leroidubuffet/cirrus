@@ -218,6 +218,34 @@
       "file": "signals/sine_997hz_m20dbfs_48k.f32",
       "frames": 12000,
       "sample_rate": 48000
+    },
+    "true_peak/limit_44100": {
+      "channels": 2,
+      "description": "Delivery limiter, -1 dBTP, defaults: 0.5 s of the stereo program times 4 from 1.5 s",
+      "file": "true_peak/limit_44100.f32",
+      "frames": 22050,
+      "sample_rate": 44100
+    },
+    "true_peak/limit_48000": {
+      "channels": 2,
+      "description": "Delivery limiter, -1 dBTP, defaults: 0.5 s of the stereo program times 4 from 1.5 s",
+      "file": "true_peak/limit_48000.f32",
+      "frames": 24000,
+      "sample_rate": 48000
+    },
+    "true_peak/limit_96000": {
+      "channels": 2,
+      "description": "Delivery limiter, -2 dBTP, lookahead 2 ms, release 100 ms: 0.5 s of the stereo program times 4 from 1.5 s",
+      "file": "true_peak/limit_96000.f32",
+      "frames": 48000,
+      "sample_rate": 96000
+    },
+    "true_peak/safety_48000": {
+      "channels": 2,
+      "description": "Safety stage alone (8x meter-kernel detector): 0.5 s of the stereo program times 4 from 1.5 s",
+      "file": "true_peak/safety_48000.f32",
+      "frames": 24000,
+      "sample_rate": 48000
     }
   }
 }
