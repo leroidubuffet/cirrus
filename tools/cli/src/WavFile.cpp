@@ -3,6 +3,10 @@
 #define DR_WAV_IMPLEMENTATION
 #include <dr_wav.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstring>
 #include <stdexcept>
 
 namespace cirrus::cli
@@ -30,14 +34,18 @@ Audio readWav (const std::string& path)
     return audio;
 }
 
-void writeWav (const std::string& path, const Audio& audio)
+void writeWav (const std::string& path, const Audio& audio, int bitsPerSample)
 {
+    if (bitsPerSample != 16 && bitsPerSample != 24 && bitsPerSample != 32)
+        throw std::invalid_argument ("WAV output must be 16, 24 or 32 (float) bits");
+    const bool pcm = bitsPerSample != 32;
+
     drwav_data_format format {};
     format.container = drwav_container_riff;
-    format.format = DR_WAVE_FORMAT_IEEE_FLOAT;
+    format.format = pcm ? DR_WAVE_FORMAT_PCM : DR_WAVE_FORMAT_IEEE_FLOAT;
     format.channels = (drwav_uint32) audio.numChannels();
     format.sampleRate = (drwav_uint32) audio.sampleRate;
-    format.bitsPerSample = 32;
+    format.bitsPerSample = (drwav_uint32) bitsPerSample;
 
     drwav wav;
     if (! drwav_init_file_write (&wav, path.c_str(), &format, nullptr))
@@ -45,11 +53,25 @@ void writeWav (const std::string& path, const Audio& audio)
 
     const auto channels = (std::size_t) audio.numChannels();
     const auto frames = (std::size_t) audio.numFrames();
-    std::vector<float> interleaved (channels * frames);
+    const auto bytesPerSample = (std::size_t) bitsPerSample / 8;
+    std::vector<unsigned char> bytes (channels * frames * bytesPerSample);
+    const double scale = std::ldexp (1.0, bitsPerSample - 1);
     for (std::size_t i = 0; i < frames; ++i)
         for (std::size_t c = 0; c < channels; ++c)
-            interleaved[i * channels + c] = audio.channels[c][i];
-    const auto written = (std::size_t) drwav_write_pcm_frames (&wav, frames, interleaved.data());
+        {
+            unsigned char* out = bytes.data() + (i * channels + c) * bytesPerSample;
+            const float v = audio.channels[c][i];
+            if (! pcm)
+            {
+                std::memcpy (out, &v, sizeof (float));
+                continue;
+            }
+            const double q = std::clamp (std::round ((double) v * scale), -scale, scale - 1.0);
+            const auto word = (std::uint32_t) (std::int32_t) q;
+            for (std::size_t b = 0; b < bytesPerSample; ++b)
+                out[b] = (unsigned char) ((word >> (8 * b)) & 0xFFu);  // little-endian
+        }
+    const auto written = (std::size_t) drwav_write_pcm_frames (&wav, frames, bytes.data());
     drwav_uninit (&wav);
     if (written != frames)
         throw std::runtime_error ("could not write all frames to " + path);

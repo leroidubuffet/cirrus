@@ -6,6 +6,7 @@
 
 #include <cirrus/core/Chain.h>
 #include <cirrus/core/Clipper.h>
+#include <cirrus/core/Dither.h>
 #include <cirrus/core/Limiter.h>
 #include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/OversampledBlock.h>
@@ -32,7 +33,7 @@ namespace
     /** Options that take a value; anything else starting with -- is a flag. */
     const std::vector<std::string> valueOptions {
         "block-size", "weights", "tolerance-db", "rate", "seconds", "freq", "level", "channels", "seed",
-        "expect", "tolerance", "ebu-dir", "json-out", "markdown-out",
+        "expect", "tolerance", "ebu-dir", "json-out", "markdown-out", "format",
         "codec", "bitrate", "ceiling", "decoded", "delta"
     };
 
@@ -241,7 +242,8 @@ int modules (const Args&)
 int render (const Args& args)
 {
     if (args.positional.size() != 3)
-        throw std::invalid_argument ("usage: render <module> <in.wav> <out.wav> [--block-size N]");
+        throw std::invalid_argument ("usage: render <module> <in.wav> <out.wav> [--block-size N] "
+                                     "[--format float32|pcm24|pcm16] [--noise-shaping]");
 
     auto all = makeModules();
     const auto it = all.find (args.positional[0]);
@@ -252,8 +254,33 @@ int render (const Args& args)
     if (blockSize < 1)
         throw std::invalid_argument ("--block-size must be at least 1");
 
+    const auto formatName = args.get ("format", "float32");
+    core::OutputFormat format;
+    if (formatName == "float32")
+        format = core::OutputFormat::float32;
+    else if (formatName == "pcm24")
+        format = core::OutputFormat::pcm24;
+    else if (formatName == "pcm16")
+        format = core::OutputFormat::pcm16;
+    else
+        throw std::invalid_argument ("--format must be float32, pcm24 or pcm16");
+
     const auto in = readWav (args.positional[1]);
-    writeWav (args.positional[2], runModule (it->second, in, blockSize));
+    auto out = runModule (it->second, in, blockSize);
+
+    // Word-length reduction, dithered, whenever the output is integer PCM (issue #21).
+    const int bits = core::wordLength (format);
+    if (bits > 0)
+    {
+        core::Dither dither;
+        dither.prepare (out.sampleRate, out.numChannels());
+        dither.setSettings ({ format, args.flag ("noise-shaping") });
+        std::vector<float*> ptrs;
+        for (auto& c : out.channels)
+            ptrs.push_back (c.data());
+        dither.process (ptrs.data(), out.numChannels(), out.numFrames());
+    }
+    writeWav (args.positional[2], out, bits > 0 ? bits : 32);
     return exitOk;
 }
 
