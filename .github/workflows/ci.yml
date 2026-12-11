@@ -81,6 +81,24 @@ jobs:
       - name: Unit tests
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: EBU loudness conformance (M0 gate, #16)
+        # Cases synthesized from EBU Tech 3341 and 3342. The official EBU files are
+        # licensed for internal R&D only, so CI never downloads them (docs/conformance.md).
+        shell: bash
+        run: |
+          cli=build/tools/cli/cirrus-cli
+          if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
+          "$cli" conformance --rate 48000 --json-out conformance-48000.json --markdown-out "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload conformance results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-${{ matrix.os }}
+          path: conformance-48000.json
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Download validators
         run: |
           mkdir -p validators && cd validators
@@ -240,4 +258,6 @@ jobs:
           ASAN_OPTIONS: detect_leaks=0
 
       - name: Run tests under the sanitizer
-        run: ctest --test-dir build --output-on-failure
+        # The conformance suite only re-measures the meter on long tones; it is slow under
+        # sanitizers and the unit tests already cover the same code paths.
+        run: ctest --test-dir build --output-on-failure --label-exclude conformance

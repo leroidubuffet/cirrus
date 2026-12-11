@@ -23,8 +23,10 @@ namespace
     constexpr double lraRelativeGateLu = -20.0;
     constexpr double lraLowPercentile = 0.10;
     constexpr double lraHighPercentile = 0.95;
-    constexpr int momentaryHops = 4;
-    constexpr int shortTermHops = 30;
+    constexpr int hopsPerSecond = 100;      // 10 ms hops
+    constexpr int momentaryHops = 40;       // 400 ms
+    constexpr int shortTermHops = 300;      // 3 s
+    constexpr int blockStrideHops = 10;     // gating blocks every 100 ms
     constexpr int tapsPerPhase = 48;
     constexpr double kaiserBeta = 8.0;
 
@@ -97,20 +99,18 @@ std::array<BiquadCoefficients, 2> kWeightingCoefficients (double sampleRate) noe
     return out;
 }
 
-int truePeakOversampling (double sampleRate) noexcept
+int truePeakOversampling (double) noexcept
 {
-    if (sampleRate < 96000.0)
-        return 4;
-    if (sampleRate < 192000.0)
-        return 2;
-    return 1;
+    // BS.1770-5 allows less at higher rates, but 2x at 96 kHz misses EBU Tech 3341
+    // cases 21 and 23 by 0.15 dB, so Cirrus keeps 4x everywhere.
+    return 4;
 }
 
 void LoudnessMeter::prepare (double sampleRate, int numChannels)
 {
-    const auto hop = (long long) std::llround (sampleRate / 10.0);
-    if (! (sampleRate > 0.0) || double (hop) * 10.0 != sampleRate)
-        throw std::invalid_argument ("LoudnessMeter: sample rate must be a whole multiple of 10 Hz");
+    const auto hop = (long long) std::llround (sampleRate / hopsPerSecond);
+    if (! (sampleRate > 0.0) || double (hop) * hopsPerSecond != sampleRate)
+        throw std::invalid_argument ("LoudnessMeter: sample rate must be a whole multiple of 100 Hz");
     if (numChannels < 1 || numChannels > maxChannels)
         throw std::invalid_argument ("LoudnessMeter: unsupported channel count");
 
@@ -273,11 +273,13 @@ void LoudnessMeter::finishHop() noexcept CIRRUS_NONBLOCKING
     hopPos_ = 0;
 
     const double absoluteGateEnergy = binEdgeEnergy_[0];
+    const bool onBlock = hopsCompleted_ % blockStrideHops == 0;
 
     if (hopsCompleted_ >= momentaryHops)
     {
         momentaryEnergy_ = sumLastHops (energyRing_.data(), momentaryHops) / (momentaryHops * double (hopLength_));
-        if (momentaryEnergy_ > absoluteGateEnergy)
+        // BS.1770 keeps gating blocks strictly above the absolute gate.
+        if (onBlock && momentaryEnergy_ > absoluteGateEnergy)
         {
             const auto bin = (std::size_t) binForEnergy (momentaryEnergy_);
             ++blockCount_[bin];
@@ -294,7 +296,8 @@ void LoudnessMeter::finishHop() noexcept CIRRUS_NONBLOCKING
         for (double p : peakRing_)
             peak = p > peak ? p : peak;
         shortTermPeak_ = peak;
-        if (shortTermEnergy_ > absoluteGateEnergy)
+        // Tech 3342 keeps short-term blocks at or above the absolute gate.
+        if (onBlock && shortTermEnergy_ >= absoluteGateEnergy)
         {
             ++shortTermCount_[(std::size_t) binForEnergy (shortTermEnergy_)];
             shortTermEnergySum_ += shortTermEnergy_;
@@ -337,7 +340,7 @@ double LoudnessMeter::loudnessRange() const noexcept
 
     const double gate = energyToLufs (shortTermEnergySum_ / double (shortTermCountSum_)) + lraRelativeGateLu;
     int first = 0;
-    while (first < numBins && ! (binCentre (first) > gate))
+    while (first < numBins && ! (binCentre (first) >= gate))
         ++first;
 
     std::uint64_t kept = 0;

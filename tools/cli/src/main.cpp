@@ -1,6 +1,7 @@
 // cirrus-cli: run the Cirrus DSP core offline on WAV files (issue #11).
 
 #include "Commands.h"
+#include "Conformance.h"
 
 #include <cirrus/core/Version.h>
 
@@ -29,6 +30,12 @@ Usage:
   cirrus-cli generate <program|sine|noise|silence> <out.wav>
       [--rate R] [--seconds S] [--channels N] [--freq F] [--level dBFS] [--seed N]
       Test signals. "program" is the 20 s signal the meter goldens use.
+  cirrus-cli conformance [--rate R] [--ebu-dir DIR] [--json-out F] [--markdown-out F]
+      EBU Tech 3341 and 3342 minimum-requirement tests for the meter. Without
+      --ebu-dir, the cases are synthesized from the specifications (default
+      48000 Hz). With --ebu-dir, the official EBU files in DIR are measured;
+      they are licensed for internal R&D only, so keep them out of the repo.
+      --markdown-out appends a summary table (for $GITHUB_STEP_SUMMARY).
   cirrus-cli modules
       List the modules render can run.
 
@@ -58,6 +65,8 @@ int main (int argc, char** argv)
             return compare (args);
         if (command == "generate")
             return generate (args);
+        if (command == "conformance")
+            return conformance (args);
         if (command == "modules")
             return modules (args);
         std::fprintf (stderr, "unknown command '%s'; run cirrus-cli --help\n", command.c_str());

@@ -67,6 +67,13 @@ if(TARGET cirrus_cli)
         COMMAND ${cli} compare ${work}/chain_48000.wav ${work}/program_48000.wav)
     set_tests_properties(cli_chain_is_pass_through PROPERTIES FIXTURES_REQUIRED cli_chain)
 
+    # EBU Tech 3341 and 3342 minimum requirements, synthesized from the specifications
+    # (issue #16). 48 kHz is the gate; the other rates guard rate-dependent code.
+    foreach(rate 44100 48000 96000)
+        add_test(NAME ebu_conformance_${rate} COMMAND ${cli} conformance --rate ${rate})
+        set_tests_properties(ebu_conformance_${rate} PROPERTIES LABELS conformance)
+    endforeach()
+
     # The checks must fail when they should.
     add_test(NAME cli_generate_noise COMMAND ${cli} generate noise ${work}/noise_48000.wav --seconds 20 --level -20)
     set_tests_properties(cli_generate_noise PROPERTIES FIXTURES_SETUP cli_noise)

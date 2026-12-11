@@ -4,6 +4,8 @@ add_executable(cirrus_cli
     src/main.cpp
     src/Commands.cpp
     src/Commands.h
+    src/Conformance.cpp
+    src/Conformance.h
     src/Json.h
     src/WavFile.cpp
     src/WavFile.h)
