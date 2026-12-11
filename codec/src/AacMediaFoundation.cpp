@@ -76,7 +76,9 @@ namespace
         return chosen;
     }
 
-    ComPtr<IMFSample> makeSample (const void* data, DWORD bytes)
+    /** A sample with the data copied in. Media Foundation needs a time and a duration on
+        every input sample (MF_E_NO_SAMPLE_DURATION otherwise), in 100 ns units. */
+    ComPtr<IMFSample> makeSample (const void* data, DWORD bytes, LONGLONG time, LONGLONG duration)
     {
         ComPtr<IMFMediaBuffer> buffer;
         check (MFCreateMemoryBuffer (bytes, &buffer), "allocating a buffer");
@@ -88,10 +90,12 @@ namespace
         ComPtr<IMFSample> sample;
         check (MFCreateSample (&sample), "creating a sample");
         check (sample->AddBuffer (buffer.Get()), "adding a buffer");
+        check (sample->SetSampleTime (time), "timing a sample");
+        check (sample->SetSampleDuration (duration), "timing a sample");
         return sample;
     }
 
-    /** Pulls every available output from an MFT; calls take (bytes, size) for each. */
+    /** Pulls every available output from an MFT; calls take (bytes, size, time, duration) for each. */
     template <typename Take>
     void drainOutput (IMFTransform* mft, Take&& take)
     {
@@ -124,8 +128,11 @@ namespace
             check (s->ConvertToContiguousBuffer (&contiguous), "reading output");
             BYTE* data = nullptr;
             DWORD length = 0;
+            LONGLONG time = 0, duration = 0;
+            s->GetSampleTime (&time);
+            s->GetSampleDuration (&duration);
             check (contiguous->Lock (&data, nullptr, &length), "locking output");
-            take (data, length);
+            take (data, length, time, duration);
             contiguous->Unlock();
         }
     }
@@ -186,14 +193,15 @@ namespace
         dec->ProcessMessage (MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
 
         std::vector<float> decoded;
-        auto takeDecoded = [&] (const BYTE* data, DWORD bytes)
+        auto takeDecoded = [&] (const BYTE* data, DWORD bytes, LONGLONG, LONGLONG)
         {
             const auto* f = reinterpret_cast<const float*> (data);
             decoded.insert (decoded.end(), f, f + bytes / sizeof (float));
         };
-        auto takeEncoded = [&] (const BYTE* data, DWORD bytes)
+        // The encoded packets keep the times the encoder gave them.
+        auto takeEncoded = [&] (const BYTE* data, DWORD bytes, LONGLONG time, LONGLONG duration)
         {
-            auto sample = makeSample (data, bytes);
+            auto sample = makeSample (data, bytes, time, duration);
             HRESULT hr = dec->ProcessInput (0, sample.Get(), 0);
             if (hr == MF_E_NOTACCEPTING)
             {
@@ -208,7 +216,10 @@ namespace
         for (std::size_t start = 0; start < pcm.size(); start += chunk)
         {
             const std::size_t n = std::min (chunk, pcm.size() - start);
-            auto sample = makeSample (pcm.data() + start, (DWORD) (n * sizeof (short)));
+            const auto frame = (LONGLONG) (start / (std::size_t) channels);
+            const auto count = (LONGLONG) (n / (std::size_t) channels);
+            auto sample = makeSample (pcm.data() + start, (DWORD) (n * sizeof (short)),
+                                      frame * 10000000LL / rate, count * 10000000LL / rate);
             HRESULT hr = enc->ProcessInput (0, sample.Get(), 0);
             if (hr == MF_E_NOTACCEPTING)
             {
