@@ -1,7 +1,7 @@
 # 0001. Oversampling factors and the shared nonlinear block
 
 Date: 2026-12-05
-Status: Proposed
+Status: Accepted (block implemented 2026-12-11, issue #17)
 
 ## Context
 
@@ -34,3 +34,13 @@ Colour, clipper and limiter are nonlinear and alias without oversampling. Stacki
 
 - Per-module oversampling: more flexible, but latency and phase error stack.
 - Fixed 8x everywhere: simplest, but about 1.5 MHz processing at 192 kHz.
+
+## Implementation (issue #17)
+
+`core::OversampledBlock`, with the Python reference in `reference/cirrus_ref/oversampling.py`.
+
+- **Stages.** The block is a cascade of 2x stages. Stage 1 passes up to 0.45 fs and stops from 0.55 fs (of the base rate), so nothing above 0.55 fs can fold back below 0.45 fs. Stage 2 passes up to 0.45 fs and stops from 1.45 fs.
+- **Linear-phase mode** uses Kaiser-windowed FIR halfbands of 163 and 31 taps, computed in polyphase form so the zero taps cost nothing. Stopband attenuation is at least 120 dB, passband ripple under 0.00001 dB. The total delay is padded at the top rate to a whole number of base-rate samples, so the round trip is a pure delay: **89 samples at 44.1 and 48 kHz, 81 at 88.2 and 96 kHz, 0 at 176.4 kHz and above**. Tests check that the output equals the input delayed by exactly that amount, to better than −110 dB.
+- **Low-latency mode** uses polyphase allpass IIR halfbands (elliptic, after Valenzuela and Constantinides, the design in Laurent de Soras's hiir), 12 and 6 coefficients, at least 120 dB of stopband attenuation. It is minimum phase, so it reports 0 latency as ADR 0002's Zero-latency mode requires; its small frequency-dependent group delay is a phase shift, not a reportable latency.
+- **Cost.** Converting stereo 48 kHz audio up and back down runs at about 100 times real time on one Apple M2 core in linear-phase mode, including file I/O.
+- `cirrus-cli render oversample-linear` and `oversample-iir` run the conversion with nothing inside, for measurements.

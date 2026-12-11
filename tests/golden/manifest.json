@@ -100,6 +100,62 @@
       "file": "loudness/program_96000_values.json",
       "sample_rate": 96000
     },
+    "oversampling/iir_44100_round_trip": {
+      "channels": 1,
+      "description": "Up then down of 2048 samples of signals.lcg_noise(seed 3) at 0.5, iir mode at 44100 Hz",
+      "file": "oversampling/iir_44100_round_trip.f32",
+      "frames": 2048,
+      "sample_rate": 44100
+    },
+    "oversampling/iir_44100_up": {
+      "channels": 1,
+      "description": "Upsampled output of 2048 samples of signals.lcg_noise(seed 3) at 0.5, iir mode at 44100 Hz",
+      "file": "oversampling/iir_44100_up.f32",
+      "frames": 8192,
+      "sample_rate": 44100
+    },
+    "oversampling/iir_96000_round_trip": {
+      "channels": 1,
+      "description": "Up then down of 2048 samples of signals.lcg_noise(seed 3) at 0.5, iir mode at 96000 Hz",
+      "file": "oversampling/iir_96000_round_trip.f32",
+      "frames": 2048,
+      "sample_rate": 96000
+    },
+    "oversampling/iir_96000_up": {
+      "channels": 1,
+      "description": "Upsampled output of 2048 samples of signals.lcg_noise(seed 3) at 0.5, iir mode at 96000 Hz",
+      "file": "oversampling/iir_96000_up.f32",
+      "frames": 4096,
+      "sample_rate": 96000
+    },
+    "oversampling/linear_44100_round_trip": {
+      "channels": 1,
+      "description": "Up then down of 2048 samples of signals.lcg_noise(seed 3) at 0.5, linear mode at 44100 Hz",
+      "file": "oversampling/linear_44100_round_trip.f32",
+      "frames": 2048,
+      "sample_rate": 44100
+    },
+    "oversampling/linear_44100_up": {
+      "channels": 1,
+      "description": "Upsampled output of 2048 samples of signals.lcg_noise(seed 3) at 0.5, linear mode at 44100 Hz",
+      "file": "oversampling/linear_44100_up.f32",
+      "frames": 8192,
+      "sample_rate": 44100
+    },
+    "oversampling/linear_96000_round_trip": {
+      "channels": 1,
+      "description": "Up then down of 2048 samples of signals.lcg_noise(seed 3) at 0.5, linear mode at 96000 Hz",
+      "file": "oversampling/linear_96000_round_trip.f32",
+      "frames": 2048,
+      "sample_rate": 96000
+    },
+    "oversampling/linear_96000_up": {
+      "channels": 1,
+      "description": "Upsampled output of 2048 samples of signals.lcg_noise(seed 3) at 0.5, linear mode at 96000 Hz",
+      "file": "oversampling/linear_96000_up.f32",
+      "frames": 4096,
+      "sample_rate": 96000
+    },
     "signals/lcg_seed1_head": {
       "channels": 1,
       "description": "First 4096 samples of signals.lcg_noise with seed 1; pins the shared generator",

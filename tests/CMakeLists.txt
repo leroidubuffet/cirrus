@@ -3,7 +3,8 @@ include(Catch)
 add_executable(cirrus_core_tests
     core/ChainTests.cpp
     core/GoldenTests.cpp
-    core/LoudnessMeterTests.cpp)
+    core/LoudnessMeterTests.cpp
+    core/OversampledBlockTests.cpp)
 target_link_libraries(cirrus_core_tests PRIVATE cirrus::core Catch2::Catch2WithMain)
 # Golden files come from reference/ (issue #12); see reference/README.md.
 target_include_directories(cirrus_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)

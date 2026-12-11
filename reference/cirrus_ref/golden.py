@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import loudness, signals
+from . import loudness, oversampling, signals
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -86,6 +86,17 @@ def _meter_goldens(sample_rate: int) -> list[Golden]:
     ]
 
 
+def _oversampling_goldens(sample_rate: int, mode: str) -> list[Golden]:
+    x = lambda: signals.lcg_noise(2048, 3)[np.newaxis, :] * np.float32(0.5)  # noqa: E731
+    o = lambda: oversampling.Oversampler(sample_rate, mode)  # noqa: E731
+    base = f"oversampling/{mode}_{sample_rate}"
+    what = f"of 2048 samples of signals.lcg_noise(seed 3) at 0.5, {mode} mode at {sample_rate} Hz"
+    return [
+        Golden(f"{base}_up", sample_rate, f"Upsampled output {what}", lambda: o().up(x())),
+        Golden(f"{base}_round_trip", sample_rate, f"Up then down {what}", lambda: o().down(o().up(x()))),
+    ]
+
+
 # Every golden file the C++ tests use. Add new ones here, never edit files by hand.
 GOLDENS: list[Golden] = [
     Golden("signals/sine_997hz_m20dbfs_48k", 48000,
@@ -100,6 +111,10 @@ GOLDENS: list[Golden] = [
     *_meter_goldens(44100),
     *_meter_goldens(48000),
     *_meter_goldens(96000),
+    *_oversampling_goldens(44100, "linear"),
+    *_oversampling_goldens(44100, "iir"),
+    *_oversampling_goldens(96000, "linear"),
+    *_oversampling_goldens(96000, "iir"),
 ]
 
 
