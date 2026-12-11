@@ -22,6 +22,27 @@
       "frames": 2048,
       "sample_rate": 192000
     },
+    "limiter/default_48000": {
+      "channels": 2,
+      "description": "Ceiling -1 dB, lookahead 5 ms, release 40 ms, adaptive 1: 1 s of the stereo program times 4 from 1.5 s",
+      "file": "limiter/default_48000.f32",
+      "frames": 48000,
+      "sample_rate": 48000
+    },
+    "limiter/short_44100": {
+      "channels": 2,
+      "description": "Ceiling -3 dB, lookahead 1.5 ms of 5, release 120 ms, adaptive 0.5: 1 s of the stereo program times 4 from 1.5 s",
+      "file": "limiter/short_44100.f32",
+      "frames": 44100,
+      "sample_rate": 44100
+    },
+    "limiter/zero_latency_96000": {
+      "channels": 2,
+      "description": "Ceiling -1 dB, no lookahead, release 10 ms: 1 s of the stereo program times 4 from 1.5 s",
+      "file": "limiter/zero_latency_96000.f32",
+      "frames": 96000,
+      "sample_rate": 96000
+    },
     "loudness/program_44100_momentary": {
       "channels": 1,
       "description": "Momentary loudness (LUFS) of signals.program(44100), one value per 10 ms hop",

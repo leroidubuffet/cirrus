@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import clipper, loudness, oversampling, signals
+from . import clipper, limiter, loudness, oversampling, signals
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -122,6 +122,25 @@ def _clipper_goldens() -> list[Golden]:
     ]
 
 
+def _limiter_input(rate: int) -> np.ndarray:
+    """1 s of the stereo program times 4, from 1.5 s: crosses the first level step (0.5 to 0.125)."""
+    start = rate * 3 // 2
+    return signals.program(rate)[:, start:start + rate].astype(np.float64) * 4.0
+
+
+def _limiter_goldens() -> list[Golden]:
+    what = "1 s of the stereo program times 4 from 1.5 s"
+    return [
+        Golden("limiter/default_48000", 48000, f"Ceiling -1 dB, lookahead 5 ms, release 40 ms, adaptive 1: {what}",
+               lambda: limiter.limit(_limiter_input(48000), 48000)[0]),
+        Golden("limiter/short_44100", 44100,
+               f"Ceiling -3 dB, lookahead 1.5 ms of 5, release 120 ms, adaptive 0.5: {what}",
+               lambda: limiter.limit(_limiter_input(44100), 44100, -3.0, 1.5, 120.0, 0.5)[0]),
+        Golden("limiter/zero_latency_96000", 96000, f"Ceiling -1 dB, no lookahead, release 10 ms: {what}",
+               lambda: limiter.limit(_limiter_input(96000), 96000, -1.0, 0.0, 10.0, 1.0, max_lookahead_ms=0.0)[0]),
+    ]
+
+
 # Every golden file the C++ tests use. Add new ones here, never edit files by hand.
 GOLDENS: list[Golden] = [
     Golden("signals/sine_997hz_m20dbfs_48k", 48000,
@@ -141,6 +160,7 @@ GOLDENS: list[Golden] = [
     *_oversampling_goldens(96000, "linear"),
     *_oversampling_goldens(96000, "iir"),
     *_clipper_goldens(),
+    *_limiter_goldens(),
 ]
 
 
