@@ -7,6 +7,8 @@ add_executable(cirrus_cli
     src/Conformance.cpp
     src/Conformance.h
     src/Json.h
+    src/TruePeakError.cpp
+    src/TruePeakError.h
     src/WavFile.cpp
     src/WavFile.h)
 set_target_properties(cirrus_cli PROPERTIES OUTPUT_NAME cirrus-cli)

@@ -37,6 +37,6 @@ To use the official files: download `ebu-loudness-test-setv05.zip` from the [EBU
 Running these cases exposed two choices in the first meter (#13) that the tests would have failed:
 
 1. **Update rate.** Momentary and short-term loudness updated every 100 ms. Cases 13 and 14 start 400 ms bursts at 20 ms offsets, so a 100 ms update can miss 40 ms of a burst and read 0.46 dB low against a ±0.1 dB tolerance. The meter now updates every 10 ms. Integrated loudness and loudness range still use blocks every 100 ms, the 75 % overlap BS.1770 specifies.
-2. **True-peak oversampling.** BS.1770-5 allows 2x oversampling at 96 kHz, but at 96 kHz cases 21 and 23 then read −0.55 dBTP against a −0.4 dB limit. The meter now oversamples 4x at every rate, and the suite passes at 44.1, 48, 88.2, 96 and 192 kHz.
+2. **True-peak oversampling.** (The method and its measured error are in [true-peak.md](true-peak.md).) BS.1770-5 allows 2x oversampling at 96 kHz, but at 96 kHz cases 21 and 23 then read −0.55 dBTP against a −0.4 dB limit. The meter now oversamples 4x at every rate, and the suite passes at 44.1, 48, 88.2, 96 and 192 kHz.
 
 Loudness range also now keeps short-term blocks at or above each gate (`>=`), as the MATLAB code in Tech 3342 does; integrated loudness keeps the strict `>` of BS.1770.

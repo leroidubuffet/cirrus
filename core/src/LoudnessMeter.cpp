@@ -106,6 +106,34 @@ int truePeakOversampling (double) noexcept
     return 4;
 }
 
+std::vector<double> truePeakKernel (int factor)
+{
+    // Kaiser-windowed sinc centred on a sample, so phase 0 passes the input unchanged.
+    const int length = tapsPerPhase * factor + 1;
+    const double centre = (length - 1) / 2.0;
+    const double i0Beta = besselI0 (kaiserBeta);
+    std::vector<double> h ((std::size_t) length);
+    for (int n = 0; n < length; ++n)
+    {
+        const double r = (n - centre) / centre;
+        const double window = besselI0 (kaiserBeta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0Beta;
+        h[(std::size_t) n] = sinc ((n - centre) / factor) * window;
+    }
+    return h;
+}
+
+TruePeakMethod truePeakMethod (double sampleRate) noexcept
+{
+    TruePeakMethod m;
+    m.oversampling = truePeakOversampling (sampleRate);
+    m.tapsPerPhase = tapsPerPhase;
+    m.kernelLength = tapsPerPhase * m.oversampling + 1;
+    m.kaiserBeta = kaiserBeta;
+    m.bandHz = std::min (20000.0, 0.45 * sampleRate);
+    m.maxUnderReadDb = -20.0 * std::log10 (std::cos (std::numbers::pi * m.bandHz / (m.oversampling * sampleRate))) + 0.01;
+    return m;
+}
+
 void LoudnessMeter::prepare (double sampleRate, int numChannels)
 {
     const auto hop = (long long) std::llround (sampleRate / hopsPerSecond);
@@ -119,23 +147,16 @@ void LoudnessMeter::prepare (double sampleRate, int numChannels)
     hopLength_ = (int) hop;
     kw_ = kWeightingCoefficients (sampleRate);
 
-    // Kaiser-windowed sinc, centred on a sample; phase p uses taps p, p + factor, ...
+    // Phase p uses taps p, p + factor, ...; phase 0 is the input itself and is not computed.
     factor_ = truePeakOversampling (sampleRate);
     tapsPerPhase_ = factor_ > 1 ? tapsPerPhase : 0;
     phaseTaps_.assign ((std::size_t) ((factor_ - 1) * tapsPerPhase_), 0.0);
     if (factor_ > 1)
     {
-        const int length = tapsPerPhase * factor_ + 1;
-        const double centre = (length - 1) / 2.0;
-        const double i0Beta = besselI0 (kaiserBeta);
+        const auto kernel = truePeakKernel (factor_);
         for (int p = 1; p < factor_; ++p)
             for (int m = 0; m < tapsPerPhase; ++m)
-            {
-                const int n = p + factor_ * m;
-                const double r = (n - centre) / centre;
-                const double window = besselI0 (kaiserBeta * std::sqrt (std::max (0.0, 1.0 - r * r))) / i0Beta;
-                phaseTaps_[(std::size_t) ((p - 1) * tapsPerPhase + m)] = sinc ((n - centre) / factor_) * window;
-            }
+                phaseTaps_[(std::size_t) ((p - 1) * tapsPerPhase + m)] = kernel[(std::size_t) (p + factor_ * m)];
     }
 
     channels_.assign ((std::size_t) numChannels, ChannelState {});

@@ -21,6 +21,29 @@ std::array<BiquadCoefficients, 2> kWeightingCoefficients (double sampleRate) noe
 /** True-peak oversampling factor: 4x at every sample rate (more than BS.1770-5 requires above 48 kHz). */
 int truePeakOversampling (double sampleRate) noexcept;
 
+/** The true-peak interpolation kernel the meter uses: a Kaiser-windowed sinc of
+    tapsPerPhase * factor + 1 taps, centred on a sample. Phase p of the oversampled
+    signal uses taps p, p + factor, p + 2 factor, ... Allocates. */
+std::vector<double> truePeakKernel (int factor);
+
+/** How the true-peak meter works, for the UI info panel and the delivery report (#50).
+    docs/true-peak.md explains it and gives the measured error, which CI re-measures. */
+struct TruePeakMethod
+{
+    int oversampling = 4;
+    int tapsPerPhase = 48;
+    int kernelLength = 193;
+    double kaiserBeta = 8.0;
+    /** The audio band the error figure covers: 20 kHz, or 0.45 fs if that is lower. */
+    double bandHz = 20000.0;
+    /** Largest under-read of an isolated peak within bandHz, in dB (positive). This is
+        the ideal 4x interpolator's limit, 20 log10 cos(pi f / 4 fs), plus 0.01 dB for
+        the real filter. cirrus-cli truepeak-error --check measures it and CI enforces it. */
+    double maxUnderReadDb = 0.0;
+};
+
+TruePeakMethod truePeakMethod (double sampleRate) noexcept;
+
 /** Loudness and true-peak meter after ITU-R BS.1770-5 and EBU Tech 3341 and 3342.
 
     The Python reference (reference/cirrus_ref/loudness.py) defines the behaviour,

@@ -2,6 +2,7 @@
 
 #include "Commands.h"
 #include "Conformance.h"
+#include "TruePeakError.h"
 
 #include <cirrus/core/Version.h>
 
@@ -36,6 +37,10 @@ Usage:
       48000 Hz). With --ebu-dir, the official EBU files in DIR are measured;
       they are licensed for internal R&D only, so keep them out of the repo.
       --markdown-out appends a summary table (for $GITHUB_STEP_SUMMARY).
+  cirrus-cli truepeak-error [--rate R] [--json-out F] [--markdown-out F] [--check]
+      Measures the true-peak meter's worst under- and over-read per frequency
+      for an isolated peak at 32 positions per sample (docs/true-peak.md).
+      --check fails (exit 1) if the meter is worse than its published figure.
   cirrus-cli modules
       List the modules render can run.
 
@@ -67,6 +72,8 @@ int main (int argc, char** argv)
             return generate (args);
         if (command == "conformance")
             return conformance (args);
+        if (command == "truepeak-error")
+            return truePeakError (args);
         if (command == "modules")
             return modules (args);
         std::fprintf (stderr, "unknown command '%s'; run cirrus-cli --help\n", command.c_str());
