@@ -18,6 +18,8 @@ struct Audio
 /** Reads any PCM or float WAV (including WAVE_FORMAT_EXTENSIBLE) as float. Throws std::runtime_error. */
 Audio readWav (const std::string& path);
 
-/** Writes 32-bit float WAV, so rendering never adds rounding or dither. Throws std::runtime_error. */
-void writeWav (const std::string& path, const Audio& audio);
+/** Writes a WAV file: 32-bit float by default, so rendering never adds rounding or dither,
+    or 16- or 24-bit PCM. For PCM the samples are scaled by 2^(bits - 1), rounded and clamped;
+    audio already on that grid (core::Dither's output) is written exactly. Throws std::runtime_error. */
+void writeWav (const std::string& path, const Audio& audio, int bitsPerSample = 32);
 } // namespace cirrus::cli

@@ -8,6 +8,7 @@ Runs the DSP core on WAV files (issue #11). It is built with the rest of the pro
 
 ```sh
 cirrus-cli render chain in.wav out.wav            # process a file with a core module (see `modules`)
+cirrus-cli render limit-tp in.wav out.wav --format pcm16 --noise-shaping   # dithered 16-bit output
 cirrus-cli measure master.wav                     # loudness, LRA, true peak, PLR, PSR
 cirrus-cli measure master.wav --json              # the same, as JSON
 cirrus-cli compare out.wav expected.wav --tolerance-db -120

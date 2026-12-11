@@ -7,7 +7,8 @@ add_executable(cirrus_core_tests
     core/OversampledBlockTests.cpp
     core/ClipperTests.cpp
     core/LimiterTests.cpp
-    core/TruePeakLimiterTests.cpp)
+    core/TruePeakLimiterTests.cpp
+    core/DitherTests.cpp)
 target_link_libraries(cirrus_core_tests PRIVATE cirrus::core Catch2::Catch2WithMain)
 # Golden files come from reference/ (issue #12); see reference/README.md.
 target_include_directories(cirrus_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
@@ -70,6 +71,21 @@ if(TARGET cirrus_cli)
     add_test(NAME cli_chain_is_pass_through
         COMMAND ${cli} compare ${work}/chain_48000.wav ${work}/program_48000.wav)
     set_tests_properties(cli_chain_is_pass_through PROPERTIES FIXTURES_REQUIRED cli_chain)
+
+    # Integer PCM output is dithered and noise shaped (issue #21): the shaped error peaks near 10 LSB.
+    foreach(bits 16 24)
+        if(bits EQUAL 16)
+            set(tolerance -65)
+        else()
+            set(tolerance -110)
+        endif()
+        add_test(NAME cli_render_pcm${bits}
+            COMMAND ${cli} render chain ${work}/program_48000.wav ${work}/chain_pcm${bits}.wav --format pcm${bits} --noise-shaping)
+        set_tests_properties(cli_render_pcm${bits} PROPERTIES FIXTURES_REQUIRED cli_program_48000 FIXTURES_SETUP cli_pcm${bits})
+        add_test(NAME cli_pcm${bits}_is_within_dither
+            COMMAND ${cli} compare ${work}/chain_pcm${bits}.wav ${work}/program_48000.wav --tolerance-db ${tolerance})
+        set_tests_properties(cli_pcm${bits}_is_within_dither PROPERTIES FIXTURES_REQUIRED cli_pcm${bits})
+    endforeach()
 
     # EBU Tech 3341 and 3342 minimum requirements, synthesized from the specifications
     # (issue #16). 48 kHz is the gate; the other rates guard rate-dependent code.
