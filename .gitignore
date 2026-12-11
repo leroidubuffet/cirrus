@@ -11,5 +11,6 @@ __pycache__/
 
 # EBU loudness test set: licensed for internal R&D only, never commit it (docs/conformance.md).
 ebu-test-set/
+ebu-loudness-test-set*/
 ebu-loudness-test-set*.zip
 seq-334*.wav
