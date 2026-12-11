@@ -15,6 +15,14 @@ target_compile_definitions(cirrus_core_tests PRIVATE
     CIRRUS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 catch_discover_tests(cirrus_core_tests DISCOVERY_MODE PRE_TEST)
 
+# Codec round trip (issue #22).
+if(TARGET cirrus_codec)
+    add_executable(cirrus_codec_tests codec/CodecTests.cpp)
+    target_link_libraries(cirrus_codec_tests PRIVATE cirrus::codec Catch2::Catch2WithMain)
+    target_include_directories(cirrus_codec_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
+    catch_discover_tests(cirrus_codec_tests DISCOVERY_MODE PRE_TEST)
+endif()
+
 # core/ must not depend on JUCE (ADR 0005).
 add_test(NAME core_has_no_juce_dependency
     COMMAND ${CMAKE_COMMAND} -DCORE_DIR=${PROJECT_SOURCE_DIR}/core

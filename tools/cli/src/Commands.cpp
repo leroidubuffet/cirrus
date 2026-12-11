@@ -32,7 +32,8 @@ namespace
     /** Options that take a value; anything else starting with -- is a flag. */
     const std::vector<std::string> valueOptions {
         "block-size", "weights", "tolerance-db", "rate", "seconds", "freq", "level", "channels", "seed",
-        "expect", "tolerance", "ebu-dir", "json-out", "markdown-out"
+        "expect", "tolerance", "ebu-dir", "json-out", "markdown-out",
+        "codec", "bitrate", "ceiling", "decoded", "delta"
     };
 
     double toDb (double amplitude) { return amplitude > 0.0 ? 20.0 * std::log10 (amplitude) : negInf; }

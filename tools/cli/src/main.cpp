@@ -1,5 +1,6 @@
 // cirrus-cli: run the Cirrus DSP core offline on WAV files (issue #11).
 
+#include "CodecCheck.h"
 #include "Commands.h"
 #include "Conformance.h"
 #include "TruePeakError.h"
@@ -41,6 +42,14 @@ Usage:
       Measures the true-peak meter's worst under- and over-read per frequency
       for an isolated peak at 32 positions per sample (docs/true-peak.md).
       --check fails (exit 1) if the meter is worse than its published figure.
+  cirrus-cli codec <in.wav> --codec aac|opus|vorbis [--bitrate KBPS]
+                   [--ceiling dBTP] [--decoded out.wav] [--delta out.wav] [--json]
+      Encode and decode in memory, as a streaming listener would hear it.
+      Reports encoder, bitrate and removed delay, and the decoded true peak
+      against the ceiling (default -1 dBTP): exit code 1 if it is over.
+      --decoded and --delta write the decoded file and decoded minus input,
+      both aligned to the input sample for sample. AAC uses AudioToolbox on
+      macOS and Media Foundation on Windows. Default bitrate 256 kbps.
   cirrus-cli modules
       List the modules render can run.
 
@@ -74,6 +83,8 @@ int main (int argc, char** argv)
             return conformance (args);
         if (command == "truepeak-error")
             return truePeakError (args);
+        if (command == "codec")
+            return codecCheck (args);
         if (command == "modules")
             return modules (args);
         std::fprintf (stderr, "unknown command '%s'; run cirrus-cli --help\n", command.c_str());
