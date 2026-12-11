@@ -1,7 +1,10 @@
 """Golden files: generate, write and check them.
 
-Each golden is a raw little-endian float32 file holding planar audio
-(all frames of channel 0, then channel 1, ...). tests/golden/manifest.json
+A golden is either audio or a set of named values. Audio is a raw
+little-endian float32 file (.f32) in planar order (all frames of channel 0,
+then channel 1, ...). Values are a JSON object of numbers (.json), with null
+standing for "no reading" (-inf, such as the loudness of silence); the CLI
+tests compare `cirrus-cli measure --json` against these. tests/golden/manifest.json
 describes every file. Regenerate with:
 
     uv run python -m cirrus_ref.golden          # write tests/golden/
@@ -36,7 +39,11 @@ class Golden:
     name: str
     sample_rate: int
     description: str
-    make: Callable[[], np.ndarray]
+    make: Callable[[], np.ndarray | dict[str, float]]
+
+    @property
+    def is_values(self) -> bool:
+        return self.name.endswith("_values")
 
 
 @functools.cache
@@ -64,6 +71,18 @@ def _meter_goldens(sample_rate: int) -> list[Golden]:
                f"of signals.program({sample_rate})",
                lambda: _row([m().integrated, m().loudness_range, m().true_peak,
                              m().sample_peak, m().plr])),
+        Golden(f"{base}_values", sample_rate,
+               f"Final readings of signals.program({sample_rate}), as cirrus-cli measure --json names them",
+               lambda: {
+                   "momentary_lufs": float(m().momentary[-1]),
+                   "short_term_lufs": float(m().short_term[-1]),
+                   "integrated_lufs": m().integrated,
+                   "loudness_range_lu": m().loudness_range,
+                   "true_peak_dbtp": m().true_peak,
+                   "sample_peak_dbfs": m().sample_peak,
+                   "plr_db": m().plr,
+                   "psr_db": float(m().psr[-1]),
+               }),
     ]
 
 
@@ -84,69 +103,96 @@ GOLDENS: list[Golden] = [
 ]
 
 
-def _entry(g: Golden, audio: np.ndarray) -> dict:
-    return {
-        "file": f"{g.name}.f32",
-        "sample_rate": g.sample_rate,
-        "channels": int(audio.shape[0]),
-        "frames": int(audio.shape[1]),
-        "description": g.description,
-    }
+def _file(g: Golden) -> str:
+    return f"{g.name}.json" if g.is_values else f"{g.name}.f32"
 
 
-def _render() -> tuple[dict[str, np.ndarray], dict]:
-    audio, manifest = {}, {"format": "float32 little-endian, planar", "goldens": {}}
+def _json_number(v: float) -> float | None:
+    return float(v) if np.isfinite(v) else None
+
+
+def _render() -> tuple[dict[str, np.ndarray | dict], dict]:
+    data, manifest = {}, {"format": "audio: float32 little-endian, planar (.f32); values: JSON, null for -inf (.json)",
+                          "goldens": {}}
     for g in GOLDENS:
-        a = np.ascontiguousarray(g.make(), dtype="<f4")
-        if a.ndim != 2:
-            raise ValueError(f"{g.name}: expected (channels, frames), got {a.shape}")
-        audio[g.name] = a
-        manifest["goldens"][g.name] = _entry(g, a)
-    return audio, manifest
+        made = g.make()
+        entry = {"file": _file(g), "sample_rate": g.sample_rate, "description": g.description}
+        if g.is_values:
+            if not isinstance(made, dict):
+                raise ValueError(f"{g.name}: a _values golden must return a dict")
+            data[g.name] = {k: _json_number(v) for k, v in made.items()}
+        else:
+            a = np.ascontiguousarray(made, dtype="<f4")
+            if a.ndim != 2:
+                raise ValueError(f"{g.name}: expected (channels, frames), got {a.shape}")
+            data[g.name] = a
+            entry |= {"channels": int(a.shape[0]), "frames": int(a.shape[1])}
+        manifest["goldens"][g.name] = entry
+    return data, manifest
+
+
+def _golden_files(directory: Path) -> list[Path]:
+    return [p for p in directory.rglob("*") if p.suffix in (".f32", ".json") and p.name != MANIFEST]
 
 
 def write(directory: Path = GOLDEN_DIR) -> None:
-    audio, manifest = _render()
-    for name, a in audio.items():
-        path = directory / f"{name}.f32"
+    data, manifest = _render()
+    listed = set()
+    for g in GOLDENS:
+        path = directory / _file(g)
         path.parent.mkdir(parents=True, exist_ok=True)
-        a.tofile(path)
+        listed.add(path)
+        if g.is_values:
+            path.write_text(json.dumps(data[g.name], indent=2, sort_keys=True) + "\n")
+        else:
+            data[g.name].tofile(path)
     (directory / MANIFEST).write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     # Remove files no longer listed, so stale goldens cannot linger.
-    listed = {directory / f"{n}.f32" for n in audio}
-    for path in directory.rglob("*.f32"):
+    for path in _golden_files(directory):
         if path not in listed:
             path.unlink()
 
 
+def _close(actual: np.ndarray, expected: np.ndarray) -> tuple[int, float]:
+    """Number of values outside CHECK_ATOL and the worst error. Equal infinities match."""
+    same = actual == expected
+    with np.errstate(invalid="ignore"):
+        err = np.where(same, 0.0, np.abs(actual - expected))
+    bad = ~(err <= CHECK_ATOL)
+    worst = float(np.max(np.where(np.isnan(err), np.inf, err))) if np.any(bad) else 0.0
+    return int(np.sum(bad)), worst
+
+
 def check(directory: Path = GOLDEN_DIR) -> list[str]:
     """Return a list of problems; empty means the goldens are up to date."""
-    audio, manifest = _render()
+    data, manifest = _render()
     problems = []
     manifest_path = directory / MANIFEST
     if not manifest_path.exists() or json.loads(manifest_path.read_text()) != manifest:
         problems.append(f"{MANIFEST} is missing or out of date")
     listed = set()
-    for name, expected in audio.items():
-        path = directory / f"{name}.f32"
+    for g in GOLDENS:
+        path = directory / _file(g)
         listed.add(path)
         if not path.exists():
-            problems.append(f"{name}: missing")
+            problems.append(f"{g.name}: missing")
             continue
-        actual = np.fromfile(path, dtype="<f4")
-        if actual.size != expected.size:
-            problems.append(f"{name}: has {actual.size} samples, expected {expected.size}")
-            continue
-        expected = expected.ravel()
-        # Equal infinities (silence reads -inf LUFS) match; anything else needs a finite, small error.
-        same = actual == expected
-        with np.errstate(invalid="ignore"):
-            err = np.where(same, 0.0, np.abs(actual - expected))
-        bad = ~(err <= CHECK_ATOL)
-        if np.any(bad):
-            worst = float(np.max(np.where(np.isnan(err), np.inf, err)))
-            problems.append(f"{name}: {int(np.sum(bad))} values differ, by up to {worst:.3g}")
-    for path in directory.rglob("*.f32"):
+        if g.is_values:
+            actual, expected = json.loads(path.read_text()), data[g.name]
+            if set(actual) != set(expected):
+                problems.append(f"{g.name}: keys differ")
+                continue
+            to_array = lambda d: np.array([-np.inf if d[k] is None else d[k] for k in sorted(d)])  # noqa: E731
+            bad, worst = _close(to_array(actual), to_array(expected))
+        else:
+            actual, expected = np.fromfile(path, dtype="<f4"), data[g.name].ravel()
+            if actual.size != expected.size:
+                problems.append(f"{g.name}: has {actual.size} samples, expected {expected.size}")
+                continue
+            bad, worst = _close(actual, expected)
+        if bad:
+            problems.append(f"{g.name}: {bad} values differ, by up to {worst:.3g}")
+    for path in _golden_files(directory):
         if path not in listed:
             problems.append(f"{path.relative_to(directory)}: not produced by any generator")
     return problems

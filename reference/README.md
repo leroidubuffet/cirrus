@@ -25,7 +25,7 @@ uv run python -m cirrus_ref.golden --check  # exit 1 if tests/golden/ is out of 
 
 Every golden file is listed in `GOLDENS` in `cirrus_ref/golden.py`. To add one, add an entry there, regenerate, and commit the new files together with the code that uses them. Never edit a golden file by hand: regenerating removes any file that no generator produces.
 
-Each file is raw little-endian float32 audio in planar order (all frames of channel 0, then channel 1, and so on). `tests/golden/manifest.json` records the sample rate, channel count, frame count and a description of each. The C++ tests load them with `tests/support/Golden.h`.
+A golden is either audio or a set of named values. Audio files (`.f32`) are raw little-endian float32 in planar order (all frames of channel 0, then channel 1, and so on); the C++ tests load them with `tests/support/Golden.h`. Value files (`.json`, names ending in `_values`) hold named numbers, with `null` for "no reading" such as the loudness of silence; `cirrus-cli measure --expect` checks against them. `tests/golden/manifest.json` describes every file.
 
 `--check` compares with a tolerance of 1e-6, because regenerating on another CPU can change the last bit of a value. CI runs `pytest` and `--check` on every pull request, so a change to the reference code that is not reflected in the committed golden files fails the build.
 

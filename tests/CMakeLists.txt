@@ -32,3 +32,48 @@ if(TARGET Cirrus)
     target_link_libraries(cirrus_plugin_tests PRIVATE Cirrus cirrus::core Catch2::Catch2WithMain)
     catch_discover_tests(cirrus_plugin_tests DISCOVERY_MODE PRE_TEST)
 endif()
+
+# End-to-end tests of cirrus-cli (issue #11): the golden-file runner.
+if(TARGET cirrus_cli)
+    set(cli $<TARGET_FILE:cirrus_cli>)
+    set(work ${CMAKE_CURRENT_BINARY_DIR}/cli)
+    set(golden ${CMAKE_CURRENT_SOURCE_DIR}/golden)
+    file(MAKE_DIRECTORY ${work})
+
+    # Expects exactly exit code 1 (a mismatch), not a crash or usage error.
+    function(cirrus_cli_expect_mismatch name)
+        add_test(NAME ${name} COMMAND ${CMAKE_COMMAND}
+            "-DCOMMAND=${ARGN}" -DEXPECTED=1 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/ExpectExitCode.cmake)
+    endfunction()
+
+    foreach(rate 44100 48000 96000)
+        add_test(NAME cli_generate_program_${rate}
+            COMMAND ${cli} generate program ${work}/program_${rate}.wav --rate ${rate})
+        set_tests_properties(cli_generate_program_${rate} PROPERTIES FIXTURES_SETUP cli_program_${rate})
+
+        # The meter, run from a WAV file, matches the Python reference.
+        add_test(NAME cli_measure_matches_reference_${rate}
+            COMMAND ${cli} measure ${work}/program_${rate}.wav
+                    --expect ${golden}/loudness/program_${rate}_values.json)
+        set_tests_properties(cli_measure_matches_reference_${rate} PROPERTIES FIXTURES_REQUIRED cli_program_${rate})
+    endforeach()
+
+    # The chain renders the programme unchanged while it is a pass-through.
+    # An odd block size exercises partial blocks.
+    add_test(NAME cli_render_chain
+        COMMAND ${cli} render chain ${work}/program_48000.wav ${work}/chain_48000.wav --block-size 333)
+    set_tests_properties(cli_render_chain PROPERTIES FIXTURES_REQUIRED cli_program_48000 FIXTURES_SETUP cli_chain)
+    add_test(NAME cli_chain_is_pass_through
+        COMMAND ${cli} compare ${work}/chain_48000.wav ${work}/program_48000.wav)
+    set_tests_properties(cli_chain_is_pass_through PROPERTIES FIXTURES_REQUIRED cli_chain)
+
+    # The checks must fail when they should.
+    add_test(NAME cli_generate_noise COMMAND ${cli} generate noise ${work}/noise_48000.wav --seconds 20 --level -20)
+    set_tests_properties(cli_generate_noise PROPERTIES FIXTURES_SETUP cli_noise)
+    cirrus_cli_expect_mismatch(cli_compare_detects_difference
+        ${cli} compare ${work}/noise_48000.wav ${work}/program_48000.wav --tolerance-db -60)
+    cirrus_cli_expect_mismatch(cli_measure_detects_wrong_reference
+        ${cli} measure ${work}/noise_48000.wav --expect ${golden}/loudness/program_48000_values.json)
+    set_tests_properties(cli_compare_detects_difference cli_measure_detects_wrong_reference
+        PROPERTIES FIXTURES_REQUIRED "cli_noise;cli_program_48000")
+endif()

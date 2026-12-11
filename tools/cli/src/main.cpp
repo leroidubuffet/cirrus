@@ -1,0 +1,70 @@
+// cirrus-cli: run the Cirrus DSP core offline on WAV files (issue #11).
+
+#include "Commands.h"
+
+#include <cirrus/core/Version.h>
+
+#include <cstdio>
+#include <exception>
+#include <string>
+#include <vector>
+
+namespace
+{
+const char* usage = R"(cirrus-cli %s: run the Cirrus DSP core offline.
+
+Usage:
+  cirrus-cli render <module> <in.wav> <out.wav> [--block-size N]
+      Process a file with a core module. Output is 32-bit float WAV, aligned
+      with the input (module latency is removed). Default block size 512.
+  cirrus-cli measure <in.wav> [--json] [--weights w1,w2,...]
+                     [--expect golden.json [--tolerance X]]
+      Loudness (BS.1770-5), loudness range, true peak, PLR and PSR.
+      Weights are BS.1770 channel weights, e.g. 1,1,1,0,1.41,1.41 for 5.1.
+      --expect checks the readings against a golden values file instead of
+      printing them; exit code 1 if any differs by more than X (default 0.02).
+  cirrus-cli compare <actual.wav> <expected.wav> [--tolerance-db X] [--json]
+      Pass if no sample differs by more than X dBFS (default: identical).
+      Exit code 0 on pass, 1 on fail.
+  cirrus-cli generate <program|sine|noise|silence> <out.wav>
+      [--rate R] [--seconds S] [--channels N] [--freq F] [--level dBFS] [--seed N]
+      Test signals. "program" is the 20 s signal the meter goldens use.
+  cirrus-cli modules
+      List the modules render can run.
+
+Exit codes: 0 success, 1 comparison failed, 2 usage or I/O error.
+)";
+}
+
+int main (int argc, char** argv)
+{
+    using namespace cirrus::cli;
+
+    if (argc < 2 || std::string (argv[1]) == "--help" || std::string (argv[1]) == "-h")
+    {
+        std::printf (usage, cirrus::core::versionString());
+        return argc < 2 ? exitError : exitOk;
+    }
+
+    const std::string command = argv[1];
+    try
+    {
+        const auto args = parseArgs (std::vector<std::string> (argv + 2, argv + argc));
+        if (command == "render")
+            return render (args);
+        if (command == "measure")
+            return measure (args);
+        if (command == "compare")
+            return compare (args);
+        if (command == "generate")
+            return generate (args);
+        if (command == "modules")
+            return modules (args);
+        std::fprintf (stderr, "unknown command '%s'; run cirrus-cli --help\n", command.c_str());
+    }
+    catch (const std::exception& e)
+    {
+        std::fprintf (stderr, "error: %s\n", e.what());
+    }
+    return exitError;
+}

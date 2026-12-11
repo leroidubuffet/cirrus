@@ -10,6 +10,7 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 option(CIRRUS_BUILD_PLUGIN "Build the JUCE plugin (needs JUCE and clap-juce-extensions)" ON)
 option(CIRRUS_BUILD_TESTS "Build the unit tests" ON)
+option(CIRRUS_BUILD_TOOLS "Build the offline tools (cirrus-cli)" ON)
 
 include(cmake/Dependencies.cmake)
 
@@ -18,6 +19,10 @@ add_subdirectory(core)
 
 if(CIRRUS_BUILD_PLUGIN)
     add_subdirectory(plugin)
+endif()
+
+if(CIRRUS_BUILD_TOOLS)
+    add_subdirectory(tools)
 endif()
 
 if(CIRRUS_BUILD_TESTS)

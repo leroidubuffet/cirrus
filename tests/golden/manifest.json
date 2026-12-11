@@ -1,5 +1,5 @@
 {
-  "format": "float32 little-endian, planar",
+  "format": "audio: float32 little-endian, planar (.f32); values: JSON, null for -inf (.json)",
   "goldens": {
     "loudness/program_44100_momentary": {
       "channels": 1,
@@ -27,6 +27,11 @@
       "description": "Integrated (LUFS), LRA (LU), true peak (dBTP), sample peak (dBFS), PLR (dB) of signals.program(44100)",
       "file": "loudness/program_44100_summary.f32",
       "frames": 5,
+      "sample_rate": 44100
+    },
+    "loudness/program_44100_values": {
+      "description": "Final readings of signals.program(44100), as cirrus-cli measure --json names them",
+      "file": "loudness/program_44100_values.json",
       "sample_rate": 44100
     },
     "loudness/program_48000_momentary": {
@@ -57,6 +62,11 @@
       "frames": 5,
       "sample_rate": 48000
     },
+    "loudness/program_48000_values": {
+      "description": "Final readings of signals.program(48000), as cirrus-cli measure --json names them",
+      "file": "loudness/program_48000_values.json",
+      "sample_rate": 48000
+    },
     "loudness/program_96000_momentary": {
       "channels": 1,
       "description": "Momentary loudness (LUFS) of signals.program(96000), one value per 100 ms hop",
@@ -83,6 +93,11 @@
       "description": "Integrated (LUFS), LRA (LU), true peak (dBTP), sample peak (dBFS), PLR (dB) of signals.program(96000)",
       "file": "loudness/program_96000_summary.f32",
       "frames": 5,
+      "sample_rate": 96000
+    },
+    "loudness/program_96000_values": {
+      "description": "Final readings of signals.program(96000), as cirrus-cli measure --json names them",
+      "file": "loudness/program_96000_values.json",
       "sample_rate": 96000
     },
     "signals/lcg_seed1_head": {
