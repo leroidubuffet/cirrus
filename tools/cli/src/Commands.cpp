@@ -6,6 +6,7 @@
 
 #include <cirrus/core/Chain.h>
 #include <cirrus/core/LoudnessMeter.h>
+#include <cirrus/core/OversampledBlock.h>
 
 #include <algorithm>
 #include <cmath>
@@ -88,7 +89,23 @@ namespace
     std::map<std::string, Module> makeModules()
     {
         auto chain = std::make_shared<core::Chain>();
+        // The shared oversampled block with nothing inside: measures the conversion alone.
+        const auto oversample = [] (core::OversamplingMode mode, const char* description)
+        {
+            auto block = std::make_shared<core::OversampledBlock>();
+            return Module { description,
+                            [block, mode] (const Audio& a, int blockSize)
+                            {
+                                block->prepare (a.sampleRate, blockSize, a.numChannels(), mode);
+                                return block->latencySamples();
+                            },
+                            [block] (float* const* ch, int, int s) { block->process (ch, s, [] (float* const*, int, int) {}); } };
+        };
         return {
+            { "oversample-linear", oversample (core::OversamplingMode::linearPhase,
+                                               "Oversampled block, linear phase, nothing inside (conversion only)") },
+            { "oversample-iir", oversample (core::OversamplingMode::lowLatency,
+                                            "Oversampled block, low latency IIR, nothing inside (conversion only)") },
             { "chain",
               { "The full mastering chain (currently a pass-through)",
                 [chain] (const Audio& a, int blockSize)
