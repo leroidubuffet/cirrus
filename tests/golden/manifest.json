@@ -1,0 +1,19 @@
+{
+  "format": "float32 little-endian, planar",
+  "goldens": {
+    "signals/noise_m12dbfs_44k1": {
+      "channels": 2,
+      "description": "White noise, -12 dBFS RMS, stereo, 0.25 s, seed 1",
+      "file": "signals/noise_m12dbfs_44k1.f32",
+      "frames": 11025,
+      "sample_rate": 44100
+    },
+    "signals/sine_997hz_m20dbfs_48k": {
+      "channels": 2,
+      "description": "997 Hz sine, -20 dBFS peak, stereo, 0.25 s",
+      "file": "signals/sine_997hz_m20dbfs_48k.f32",
+      "frames": 12000,
+      "sample_rate": 48000
+    }
+  }
+}

@@ -1,8 +1,13 @@
 include(Catch)
 
 add_executable(cirrus_core_tests
-    core/ChainTests.cpp)
+    core/ChainTests.cpp
+    core/GoldenTests.cpp)
 target_link_libraries(cirrus_core_tests PRIVATE cirrus::core Catch2::Catch2WithMain)
+# Golden files come from reference/ (issue #12); see reference/README.md.
+target_include_directories(cirrus_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)
+target_compile_definitions(cirrus_core_tests PRIVATE
+    CIRRUS_GOLDEN_DIR="${CMAKE_CURRENT_SOURCE_DIR}/golden")
 catch_discover_tests(cirrus_core_tests DISCOVERY_MODE PRE_TEST)
 
 # core/ must not depend on JUCE (ADR 0005).
