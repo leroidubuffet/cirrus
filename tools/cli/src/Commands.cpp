@@ -6,6 +6,7 @@
 
 #include <cirrus/core/Chain.h>
 #include <cirrus/core/Clipper.h>
+#include <cirrus/core/Limiter.h>
 #include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/OversampledBlock.h>
 
@@ -119,7 +120,16 @@ namespace
                             [block, clipper] (float* const* ch, int, int s)
                             { block->process (ch, s, [&] (float* const* os, int c, int n) { clipper->process (os, c, n); }); } };
         };
+        auto limiter = std::make_shared<core::Limiter>();
         return {
+            { "limit", Module { "Lookahead limiter: ceiling -1 dBFS sample peak, 5 ms lookahead, 40 ms release, adaptive",
+                                [limiter] (const Audio& a, int)
+                                {
+                                    limiter->prepare (a.sampleRate, a.numChannels());
+                                    limiter->setSettings ({});
+                                    return limiter->latencySamples();
+                                },
+                                [limiter] (float* const* ch, int c, int s) { limiter->process (ch, c, s); } } },
             { "clip-hard", clip (0.0, "Hard clipper at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
             { "clip-soft", clip (0.5, "Soft clipper (knee 0.5) at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
             { "oversample-linear", oversample (core::OversamplingMode::linearPhase,
