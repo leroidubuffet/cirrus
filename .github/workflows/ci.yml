@@ -234,7 +234,7 @@ jobs:
           "-DCMAKE_SHARED_LINKER_FLAGS=${{ matrix.flags }}"
 
       - name: Build tests
-        run: cmake --build build --target cirrus_core_tests cirrus_plugin_tests --parallel
+        run: cmake --build build --target cirrus_core_tests cirrus_plugin_tests cirrus_cli --parallel
         env:
           # Build-time tools (juceaide) are compiled with the same flags; leaks there are not ours.
           ASAN_OPTIONS: detect_leaks=0

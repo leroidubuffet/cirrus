@@ -46,3 +46,19 @@ def test_check_treats_infinities_correctly(tmp_path):
     data[0] = np.inf
     data.tofile(path)
     assert any(name in p for p in golden.check(tmp_path))
+
+
+def test_values_goldens_use_null_for_no_reading(tmp_path):
+    golden.write(tmp_path)
+    values = json.loads((tmp_path / "loudness/program_48000_values.json").read_text())
+    assert values["integrated_lufs"] < 0
+    path = tmp_path / "loudness/program_48000_values.json"
+    values["plr_db"] = None
+    path.write_text(json.dumps(values))
+    assert any("program_48000_values" in p for p in golden.check(tmp_path))
+
+
+def test_check_flags_stale_json(tmp_path):
+    golden.write(tmp_path)
+    (tmp_path / "loudness" / "old_values.json").write_text("{}")
+    assert any("old_values.json" in p for p in golden.check(tmp_path))
