@@ -1,7 +1,9 @@
 add_library(cirrus_core STATIC
     src/Chain.cpp
+    src/LoudnessMeter.cpp
     src/Version.cpp
     include/cirrus/core/Chain.h
+    include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/Realtime.h
     include/cirrus/core/Version.h)
 add_library(cirrus::core ALIAS cirrus_core)

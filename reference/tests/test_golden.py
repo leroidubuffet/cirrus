@@ -18,7 +18,7 @@ def test_check_detects_changed_audio(tmp_path):
     data = np.fromfile(path, dtype="<f4")
     data[0] += 0.01
     data.tofile(path)
-    assert any("differs" in p for p in golden.check(tmp_path))
+    assert any("differ" in p for p in golden.check(tmp_path))
 
 
 def test_write_removes_stale_files(tmp_path):
@@ -31,3 +31,18 @@ def test_write_removes_stale_files(tmp_path):
 
 def test_committed_goldens_are_up_to_date():
     assert golden.check() == []
+
+
+def test_check_treats_infinities_correctly(tmp_path):
+    golden.write(tmp_path)
+    name = "loudness/program_48000_momentary"
+    path = tmp_path / f"{name}.f32"
+    data = np.fromfile(path, dtype="<f4")
+    assert np.isneginf(data[0])          # momentary is -inf before 400 ms
+    assert golden.check(tmp_path) == []
+    data[0] = -20.0
+    data.tofile(path)
+    assert any(name in p for p in golden.check(tmp_path))
+    data[0] = np.inf
+    data.tofile(path)
+    assert any(name in p for p in golden.check(tmp_path))

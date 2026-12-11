@@ -1,0 +1,123 @@
+#pragma once
+
+#include "cirrus/core/Realtime.h"
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace cirrus::core
+{
+/** One biquad in direct form: y = b0 x + b1 x1 + b2 x2 - a1 y1 - a2 y2. */
+struct BiquadCoefficients
+{
+    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a1 = 0.0, a2 = 0.0;
+};
+
+/** The two K-weighting stages of ITU-R BS.1770-5 (shelf, then RLB high-pass) at any rate.
+    At 48 kHz they equal the coefficients printed in the Recommendation to within 1e-15. */
+std::array<BiquadCoefficients, 2> kWeightingCoefficients (double sampleRate) noexcept;
+
+/** True-peak oversampling factor: 4x below 96 kHz, 2x below 192 kHz, none above. */
+int truePeakOversampling (double sampleRate) noexcept;
+
+/** Loudness and true-peak meter after ITU-R BS.1770-5 and EBU Tech 3341 and 3342.
+
+    The Python reference (reference/cirrus_ref/loudness.py) defines the behaviour,
+    and the tests compare this class against its golden outputs. In short: audio is
+    measured in hops of 100 ms; after each hop the momentary (400 ms) and short-term
+    (3 s) values update; integrated loudness gates at -70 LUFS and -10 LU; loudness
+    range gates at -70 LUFS and -20 LU and takes the 95th minus the 10th percentile.
+
+    process() never allocates, locks or calls into the math library, so it is safe
+    on the audio thread. Integrated loudness and loudness range come from histograms
+    with 0.01 LU bins, so they stay within 0.01 LU of the exact values for any length
+    of programme. The reading functions are cheap but not thread-safe: call them from
+    the thread that calls process(), or copy the values out under your own scheme.
+*/
+class LoudnessMeter
+{
+public:
+    static constexpr int maxChannels = 8;
+
+    /** Allocates. sampleRate must be a whole multiple of 10 Hz; 1 to maxChannels channels.
+        Throws std::invalid_argument otherwise. Resets the meter and all channel weights to 1. */
+    void prepare (double sampleRate, int numChannels);
+
+    /** BS.1770 channel weight G_i, applied to power: 1.0 for L, R and C, 1.41 for
+        surrounds, 0.0 to exclude a channel such as LFE. Takes effect immediately. */
+    void setChannelWeight (int channel, double weight) noexcept;
+
+    /** Clears every reading and all history, as if no audio had been measured. */
+    void reset() noexcept;
+
+    /** Measures numSamples frames, one pointer per prepared channel. */
+    void process (const float* const* channels, int numSamples) noexcept CIRRUS_NONBLOCKING;
+
+    // Readings. Each is -infinity until enough audio has been measured,
+    // except loudnessRange(), which is 0 until it has short-term blocks to work with.
+    double momentary() const noexcept;      ///< LUFS, last 400 ms
+    double shortTerm() const noexcept;      ///< LUFS, last 3 s
+    double integrated() const noexcept;     ///< LUFS, gated, since reset
+    double loudnessRange() const noexcept;  ///< LU, since reset
+    double truePeak() const noexcept;       ///< dBTP, highest since reset
+    double samplePeak() const noexcept;     ///< dBFS, highest since reset
+    double plr() const noexcept;            ///< dB, true peak minus integrated loudness
+    double psr() const noexcept;            ///< dB, highest true peak of the last 3 s minus short-term loudness
+
+    std::int64_t hopsCompleted() const noexcept { return hopsCompleted_; }
+    int hopLength() const noexcept { return hopLength_; }
+    int oversamplingFactor() const noexcept { return factor_; }
+
+private:
+    struct ChannelState
+    {
+        double weight = 1.0;
+        double s1z1 = 0.0, s1z2 = 0.0, s2z1 = 0.0, s2z2 = 0.0;  // K-weighting filter state
+        std::vector<double> history;                            // true-peak input, mirrored
+        int historyPos = 0;
+    };
+
+    void finishHop() noexcept CIRRUS_NONBLOCKING;
+    int binForEnergy (double energy) const noexcept CIRRUS_NONBLOCKING;
+    double sumLastHops (const double* ring, int count) const noexcept CIRRUS_NONBLOCKING;
+
+    double sampleRate_ = 0.0;
+    int numChannels_ = 0;
+    int hopLength_ = 0;
+    int factor_ = 1;
+    int tapsPerPhase_ = 0;
+    std::array<BiquadCoefficients, 2> kw_ {};
+    std::vector<double> phaseTaps_;      // (factor_ - 1) phases of tapsPerPhase_ taps, phase 0 omitted
+    std::vector<ChannelState> channels_;
+
+    // Current hop.
+    int hopPos_ = 0;
+    double hopEnergy_ = 0.0;
+    double hopTruePeak_ = 0.0;
+    double hopSamplePeak_ = 0.0;
+
+    // Last 30 hops.
+    static constexpr int ringSize = 30;
+    std::array<double, ringSize> energyRing_ {};
+    std::array<double, ringSize> peakRing_ {};
+    int ringPos_ = 0;
+    std::int64_t hopsCompleted_ = 0;
+
+    double momentaryEnergy_ = 0.0;
+    double shortTermEnergy_ = 0.0;
+    double shortTermPeak_ = 0.0;
+    double truePeak_ = 0.0;
+    double samplePeak_ = 0.0;
+
+    // Gated statistics. Bins are 0.01 LU wide from -70 LUFS; energies above the top clamp to it.
+    std::vector<double> binEdgeEnergy_;          // energy at each bin's lower edge, plus one top edge
+    std::vector<std::uint64_t> blockCount_;      // 400 ms blocks per bin
+    std::vector<double> blockEnergy_;            // their summed energy per bin
+    std::vector<std::uint64_t> shortTermCount_;  // 3 s blocks per bin
+    double blockEnergySum_ = 0.0;
+    std::uint64_t blockCountSum_ = 0;
+    double shortTermEnergySum_ = 0.0;
+    std::uint64_t shortTermCountSum_ = 0;
+};
+} // namespace cirrus::core

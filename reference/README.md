@@ -42,6 +42,7 @@ If an upgrade changes the golden output, regenerate and explain why in the pull 
 
 | Path | Contents |
 |---|---|
-| `cirrus_ref/signals.py` | Deterministic test signals |
+| `cirrus_ref/signals.py` | Deterministic test signals, including the LCG noise and 20 s programme that `tests/support/TestSignals.h` reproduces bit for bit |
+| `cirrus_ref/loudness.py` | BS.1770-5 loudness and true-peak meter (momentary, short-term, integrated, LRA, true peak, PLR, PSR); reference for `core/.../LoudnessMeter.h` |
 | `cirrus_ref/golden.py` | Golden file registry, writer and checker |
 | `tests/` | pytest tests for the reference code |

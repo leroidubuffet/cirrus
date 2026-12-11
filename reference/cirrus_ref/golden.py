@@ -17,9 +17,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+import functools
+
 import numpy as np
 
-from . import signals
+from . import loudness, signals
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -37,6 +39,34 @@ class Golden:
     make: Callable[[], np.ndarray]
 
 
+@functools.cache
+def _program_measurement(sample_rate: int) -> loudness.Measurement:
+    return loudness.measure(signals.program(sample_rate), sample_rate)
+
+
+def _row(values) -> np.ndarray:
+    return np.asarray(values, dtype=np.float32).reshape(1, -1)
+
+
+def _meter_goldens(sample_rate: int) -> list[Golden]:
+    m = lambda: _program_measurement(sample_rate)  # noqa: E731
+    base = f"loudness/program_{sample_rate}"
+    what = f"of signals.program({sample_rate}), one value per 100 ms hop"
+    return [
+        Golden(f"{base}_momentary", sample_rate, f"Momentary loudness (LUFS) {what}",
+               lambda: _row(m().momentary)),
+        Golden(f"{base}_short_term", sample_rate, f"Short-term loudness (LUFS) {what}",
+               lambda: _row(m().short_term)),
+        Golden(f"{base}_psr", sample_rate, f"PSR (dB) {what}",
+               lambda: _row(m().psr)),
+        Golden(f"{base}_summary", sample_rate,
+               f"Integrated (LUFS), LRA (LU), true peak (dBTP), sample peak (dBFS), PLR (dB) "
+               f"of signals.program({sample_rate})",
+               lambda: _row([m().integrated, m().loudness_range, m().true_peak,
+                             m().sample_peak, m().plr])),
+    ]
+
+
 # Every golden file the C++ tests use. Add new ones here, never edit files by hand.
 GOLDENS: list[Golden] = [
     Golden("signals/sine_997hz_m20dbfs_48k", 48000,
@@ -45,6 +75,12 @@ GOLDENS: list[Golden] = [
     Golden("signals/noise_m12dbfs_44k1", 44100,
            "White noise, -12 dBFS RMS, stereo, 0.25 s, seed 1",
            lambda: signals.white_noise(-12.0, 44100, 0.25, seed=1)),
+    Golden("signals/lcg_seed1_head", 48000,
+           "First 4096 samples of signals.lcg_noise with seed 1; pins the shared generator",
+           lambda: _row(signals.lcg_noise(4096, 1))),
+    *_meter_goldens(44100),
+    *_meter_goldens(48000),
+    *_meter_goldens(96000),
 ]
 
 
@@ -101,9 +137,15 @@ def check(directory: Path = GOLDEN_DIR) -> list[str]:
         if actual.size != expected.size:
             problems.append(f"{name}: has {actual.size} samples, expected {expected.size}")
             continue
-        err = float(np.max(np.abs(actual - expected.ravel()))) if actual.size else 0.0
-        if err > CHECK_ATOL:
-            problems.append(f"{name}: differs by up to {err:.3g}")
+        expected = expected.ravel()
+        # Equal infinities (silence reads -inf LUFS) match; anything else needs a finite, small error.
+        same = actual == expected
+        with np.errstate(invalid="ignore"):
+            err = np.where(same, 0.0, np.abs(actual - expected))
+        bad = ~(err <= CHECK_ATOL)
+        if np.any(bad):
+            worst = float(np.max(np.where(np.isnan(err), np.inf, err)))
+            problems.append(f"{name}: {int(np.sum(bad))} values differ, by up to {worst:.3g}")
     for path in directory.rglob("*.f32"):
         if path not in listed:
             problems.append(f"{path.relative_to(directory)}: not produced by any generator")
