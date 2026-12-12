@@ -7,6 +7,7 @@ add_executable(cirrus_core_tests
     core/OversampledBlockTests.cpp
     core/ClipperTests.cpp
     core/LimiterTests.cpp
+    core/TranslationTests.cpp
     core/TruePeakLimiterTests.cpp
     core/DitherTests.cpp)
 target_link_libraries(cirrus_core_tests PRIVATE cirrus::core Catch2::Catch2WithMain)

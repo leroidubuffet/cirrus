@@ -52,7 +52,7 @@ public:
     struct Monitoring
     {
         int listen = 0, level = 0, platform = 0;
-        bool freeze = false;
+        bool freeze = false, mono = false;
     };
     void setMonitoring (const Monitoring& m) noexcept;
     Monitoring monitoring() const noexcept;
@@ -84,7 +84,7 @@ private:
     } raw_ {};
 
     std::atomic<int> listen_ { 0 }, level_ { 0 }, platform_ { 0 };
-    std::atomic<bool> freeze_ { false };
+    std::atomic<bool> freeze_ { false }, mono_ { false };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CirrusProcessor)
 };

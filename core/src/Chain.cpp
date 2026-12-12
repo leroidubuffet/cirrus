@@ -58,6 +58,7 @@ void Chain::prepare (const ProcessSpec& spec)
 
     inputMeter_.prepare (spec.sampleRate, ch);
     outputMeter_.prepare (spec.sampleRate, ch);
+    translation_.prepare (spec.sampleRate, ch);
 
     allocate (dryBuf_, dryPtr_, ch, spec.maxBlockSize);
     allocate (moduleIn_, moduleInPtr_, ch, spec.maxBlockSize);
@@ -84,6 +85,7 @@ void Chain::reset() noexcept
     hostBypass_.reset();
     inputMeter_.reset();
     outputMeter_.reset();
+    translation_.reset();
     matchDb_ = platformInDb_ = platformOutDb_ = 0.0;
     appliedGain_ = 1.0f;
 }
@@ -181,6 +183,7 @@ void Chain::processPiece (float* const* channels, int n) noexcept CIRRUS_NONBLOC
     }
 
     outputMeter_.process (channels, n);
+    translation_.process (channels, n);
     dry_.process (dryPtr_.data(), dryPtr_.data(), ch, n);
     updateGains (n);
 
@@ -217,6 +220,13 @@ void Chain::processPiece (float* const* channels, int n) noexcept CIRRUS_NONBLOC
         }
     }
     appliedGain_ = target;
+
+    if (monitor_.mono && ch >= 2)
+        for (int i = 0; i < n; ++i)
+        {
+            const float m = 0.5f * (channels[0][i] + channels[1][i]);
+            channels[0][i] = channels[1][i] = m;
+        }
 }
 
 void Chain::processBypassed (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING

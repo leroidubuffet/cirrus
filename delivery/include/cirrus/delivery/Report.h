@@ -4,6 +4,8 @@
 
 #include "Targets.h"
 
+#include <cirrus/core/Translation.h>
+
 #include <string>
 #include <vector>
 
@@ -63,6 +65,9 @@ struct Report
     double seconds = 0.0;
     Measurement measured;
     std::vector<TargetReport> targets;
+    /** Translation checks (issue #54): advice, never a platform failure. */
+    core::TranslationReading translation;
+    std::vector<core::TranslationIssue> translationIssues;
     bool passed() const noexcept;
 };
 

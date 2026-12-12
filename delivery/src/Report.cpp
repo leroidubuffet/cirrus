@@ -217,6 +217,16 @@ Report analyse (const Master& m, const std::vector<const Target*>& targets, cons
     r.measured = measure (m.channels, m.sampleRate, m.channelWeights);
     const auto& x = r.measured;
 
+    if (m.channels.size() == 2)
+    {
+        core::TranslationAnalyzer analyzer;
+        analyzer.prepare (m.sampleRate, 2);
+        const float* ptrs[2] { m.channels[0].data(), m.channels[1].data() };
+        analyzer.process (ptrs, (int) m.channels[0].size());
+        r.translation = analyzer.reading();
+        r.translationIssues = core::translationIssues (r.translation);
+    }
+
     std::map<std::string, Decoded> decoded;  // one encode per codec and bitrate, shared by targets
 
     for (const auto* t : targets)
@@ -353,6 +363,24 @@ std::string toJson (const Report& r)
       << ", \"sample_peak_dbfs\": " << jsonNumber (r.measured.samplePeakDbfs)
       << ", \"loudness_range_lu\": " << jsonNumber (r.measured.loudnessRangeLu) << "},\n";
     o << "  \"passed\": " << (r.passed() ? "true" : "false") << ",\n";
+    const auto& tr = r.translation;
+    o << "  \"translation\": {\"stereo\": " << (tr.stereo ? "true" : "false") << ", \"mono_loss_lu\": " << jsonNumber (tr.monoLossLu)
+      << ", \"worst_short_term_loss_lu\": " << jsonNumber (tr.worstShortTermLossLu) << ", \"low_correlation\": " << jsonNumber (tr.lowCorrelation)
+      << ", \"low_level_dbfs\": " << jsonNumber (tr.lowLevelDbfs) << ", \"side_to_mid_db\": " << jsonNumber (tr.sideToMidDb)
+      << ", \"correlation\": " << jsonNumber (tr.correlation) << ", \"issues\": [";
+    for (std::size_t i = 0; i < r.translationIssues.size(); ++i)
+    {
+        const auto& is = r.translationIssues[i];
+        o << (i ? ", " : "") << "{\"id\": " << jsonString (is.id) << ", \"severity\": "
+          << jsonString (is.severity == core::Severity::problem ? "problem" : "warning") << ", \"title\": " << jsonString (is.title)
+          << ", \"measured\": " << jsonString (is.measured) << ", \"threshold\": " << jsonString (is.threshold)
+          << ", \"remedies\": [";
+        for (std::size_t k = 0; k < is.remedies.size(); ++k)
+            o << (k ? ", " : "") << "{\"module\": " << jsonString (is.remedies[k].module) << ", \"control\": " << jsonString (is.remedies[k].control)
+              << ", \"label\": " << jsonString (is.remedies[k].label) << ", \"available\": " << (is.remedies[k].available ? "true" : "false") << "}";
+        o << "]}";
+    }
+    o << "]},\n";
     o << "  \"targets\": [";
     for (std::size_t i = 0; i < r.targets.size(); ++i)
     {
@@ -419,6 +447,29 @@ std::string toMarkdown (const Report& r)
             o << "\n";
     }
 
+    if (r.translation.stereo)
+    {
+        const auto& t = r.translation;
+        char line[200];
+        std::snprintf (line, sizeof (line), "Mono fold-down loses %.1f LU (worst 3 s: %.1f LU). Correlation %.2f, below 120 Hz %.2f. Side %.1f dB relative to mid.",
+                       t.monoLossLu, t.worstShortTermLossLu, t.correlation, t.lowCorrelation, t.sideToMidDb);
+        o << "\n## Translation\n\n" << line << " Thresholds: docs/translation-checks.md (Cirrus criteria).\n\n";
+        if (r.translationIssues.empty())
+            o << "No translation issues.\n";
+        else
+        {
+            o << "| Issue | Measured | Threshold | Fix |\n|---|---|---|---|\n";
+            for (const auto& i : r.translationIssues)
+            {
+                std::string fixes;
+                for (const auto& rem : i.remedies)
+                    fixes += (fixes.empty() ? "" : "; ") + rem.label + (rem.available ? "" : " (coming in M2)");
+                o << "| " << (i.severity == core::Severity::problem ? "**Problem**: " : "Warning: ") << i.title << " | "
+                  << markdownCell (i.measured) << " | " << markdownCell (i.threshold) << " | " << markdownCell (fixes) << " |\n";
+            }
+        }
+    }
+
     o << "\n## Sources\n\n";
     for (std::size_t i = 0; i < sources.size(); ++i)
     {
@@ -450,6 +501,20 @@ std::string toText (const Report& r)
         }
         for (const auto& n : t.notes)
             o << "  - " << n << "\n";
+    }
+    if (r.translation.stereo)
+    {
+        const auto& t = r.translation;
+        char line[200];
+        std::snprintf (line, sizeof (line), "  mono fold-down -%.1f LU (worst 3 s -%.1f), correlation %.2f (below 120 Hz %.2f), side/mid %.1f dB",
+                       t.monoLossLu, t.worstShortTermLossLu, t.correlation, t.lowCorrelation, t.sideToMidDb);
+        o << "\nTranslation: " << (r.translationIssues.empty() ? "no issues" : std::to_string (r.translationIssues.size()) + " issue(s)") << "\n" << line << "\n";
+        for (const auto& i : r.translationIssues)
+        {
+            o << "  " << (i.severity == core::Severity::problem ? "PROBLEM " : "WARNING ") << i.title << ": " << i.measured << " (threshold " << i.threshold << ")\n";
+            for (const auto& rem : i.remedies)
+                o << "    fix: " << rem.label << (rem.available ? "" : " (coming in M2)") << "\n";
+        }
     }
     return o.str();
 }
