@@ -8,7 +8,7 @@ add_library(cirrus_delivery STATIC
 add_library(cirrus::delivery ALIAS cirrus_delivery)
 
 target_include_directories(cirrus_delivery PUBLIC include)
-target_link_libraries(cirrus_delivery PUBLIC cirrus::codec PRIVATE cirrus::core)
+target_link_libraries(cirrus_delivery PUBLIC cirrus::codec cirrus::core)
 target_compile_features(cirrus_delivery PUBLIC cxx_std_20)
 
 if(MSVC)

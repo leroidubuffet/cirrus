@@ -20,7 +20,7 @@ TEST_CASE ("Golden signals load with the expected shape", "[golden]")
     CHECK (peak <= 0.1f);
 }
 
-TEST_CASE ("Chain passes golden signals through unchanged", "[golden][chain]")
+TEST_CASE ("Chain with every module off delays golden signals exactly", "[golden][chain]")
 {
     const auto [name, sampleRate] = GENERATE (table<const char*, double> ({
         { "signals/sine_997hz_m20dbfs_48k", 48000.0 },
@@ -31,7 +31,12 @@ TEST_CASE ("Chain passes golden signals through unchanged", "[golden][chain]")
     const auto expected = audio.channels;
 
     cirrus::core::Chain chain;
+    cirrus::core::ChainSettings off;
+    off.limiterOn = false;  // clipper off by default, no dither for float output
+    chain.setSettings (off);
     chain.prepare ({ sampleRate, 512, 2 });
+    const auto d = (std::size_t) chain.latencySamples();
+    REQUIRE (d > 0);
 
     auto ptrs = audio.pointers();
     for (int start = 0; start < audio.numFrames(); start += 512)
@@ -42,6 +47,6 @@ TEST_CASE ("Chain passes golden signals through unchanged", "[golden][chain]")
     }
 
     for (std::size_t c = 0; c < 2; ++c)
-        CHECK (std::memcmp (audio.channels[c].data(), expected[c].data(),
-                            sizeof (float) * expected[c].size()) == 0);
+        CHECK (std::memcmp (audio.channels[c].data() + d, expected[c].data(),
+                            sizeof (float) * (expected[c].size() - d)) == 0);
 }

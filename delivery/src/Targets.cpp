@@ -31,7 +31,7 @@ namespace
             s.maxTruePeakDbtp = { -1.0, official ("Spotify: keep it below -1 dB TP max; best for lossy formats (Ogg/Vorbis and AAC)", spotifyLoudnessUrl) };
             s.loudTruePeakDbtp = Limit { -2.0, official ("Spotify: if your master is louder than -14 dB integrated LUFS, keep True Peak below -2 dB", spotifyLoudnessUrl) };
             s.loudAboveLufs = -14.0;
-            s.normalization = Normalization { -14.0, true, 1.0,
+            s.normalization = Normalization { { -14.0, true, 1.0 },
                                               official ("Spotify: tracks are adjusted to -14 dB LUFS (ITU 1770); quiet tracks are raised leaving 1 dB headroom for lossy encodings", spotifyLoudnessUrl) };
             s.codecs.push_back ({ codec::Kind::vorbis, 320,
                                   { Basis::cirrus, "Spotify names Ogg/Vorbis as a lossy format and its Very high quality as about 320 kbit/s; the clipping criterion is Cirrus's", spotifyQualityUrl } });
@@ -50,7 +50,7 @@ namespace
             a.bitsAdvisory = true;  // Apple Music takes 16-bit too; the Apple Digital Masters badge needs 24
             a.formatSource = official ("Apple asset guide 5.3.19: Apple Digital Masters audio must be delivered at 24-bit resolution "
                                        "(Apple Music also accepts 16-bit, without the badge)", appleAssetGuideUrl);
-            a.normalization = Normalization { -16.0, false, 0.0,
+            a.normalization = Normalization { { -16.0, false, 0.0 },
                                               { Basis::thirdParty, "Sound Check's reference level of about -16 LUFS is measured by third parties; Apple does not publish it", "https://www.production-expert.com/production-expert-1/apple-choose-16lufs-loudness-level-for-apple-music-heres-why" } };
             a.codecs.push_back ({ codec::Kind::aac, 256,
                                   official ("Apple Digital Masters: audition the 256 kbps AAC encode so that it does not clip (afclip)", appleDigitalMastersUrl) });

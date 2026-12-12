@@ -1,6 +1,7 @@
 #include "cirrus/delivery/Report.h"
 
 #include <cirrus/core/LoudnessMeter.h>
+#include <cirrus/core/Playback.h>
 #include <cirrus/core/Version.h>
 
 #include <algorithm>
@@ -314,28 +315,19 @@ Report analyse (const Master& m, const std::vector<const Target*>& targets, cons
 
         if (t->normalization && std::isfinite (x.integratedLufs))
         {
-            const auto& n = *t->normalization;
-            double gain = n.referenceLufs - x.integratedLufs;
+            const auto& n = t->normalization->playback;
+            const double gain = core::normalizationGainDb (x.integratedLufs, x.truePeakDbtp, n);
+            const double unlimited = n.referenceLufs - x.integratedLufs;
             Check c;
             c.id = "playback_level";
             c.label = "Playback level";
             c.verdict = Verdict::info;
-            c.source = n.source;
+            c.source = t->normalization->source;
             c.limit = "reference " + db (n.referenceLufs, "LUFS");
-            if (gain > 0.0)
-            {
-                if (n.raisesQuietTracks)
-                {
-                    const double room = std::max (0.0, -n.headroomDb - x.truePeakDbtp);
-                    if (room < gain)
-                        c.detail = "raised only as far as " + db (-n.headroomDb, "dBTP") + " allows";
-                    gain = std::min (gain, room);
-                }
-                else
-                {
-                    c.detail = "the platform may not raise quiet tracks; shown as if it did";
-                }
-            }
+            if (unlimited > 0.0 && ! n.raisesQuietTracks)
+                c.detail = "not raised: the platform is not documented to turn quiet tracks up";
+            else if (unlimited > 0.0 && gain < unlimited)
+                c.detail = "raised only as far as " + db (-n.headroomDb, "dBTP") + " allows";
             c.measured = db (x.integratedLufs + gain, "LUFS") + " (" + signedDb (gain) + ")";
             tr.checks.push_back (c);
         }
