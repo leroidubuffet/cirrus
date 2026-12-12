@@ -8,6 +8,7 @@
 #include "cirrus/core/OversampledBlock.h"
 #include "cirrus/core/Playback.h"
 #include "cirrus/core/Realtime.h"
+#include "cirrus/core/Translation.h"
 #include "cirrus/core/TruePeakLimiter.h"
 
 #include <array>
@@ -63,6 +64,7 @@ struct MonitorSettings
     Module deltaModule = Module::limiter;
     Level level = Level::off;
     bool freeze = false;  ///< hold the matching and platform gains where they are
+    bool mono = false;    ///< fold what is heard to mono, (L + R) / 2 on both sides (issue #54)
     PlaybackNormalization platform {};
 };
 
@@ -109,6 +111,8 @@ public:
     double matchGainDb() const noexcept { return matchDb_; }          ///< applied to B in matched mode
     double platformGainDb (bool input) const noexcept { return input ? platformInDb_ : platformOutDb_; }
     double limiterReductionDb() const noexcept { return limiter_.gainReductionDb(); }
+    /** Translation checks on the chain output since reset (issue #54). */
+    TranslationReading translation() const noexcept { return translation_.reading(); }
 
     /** Seconds over which the matching and platform gains settle. */
     static constexpr double gainSmoothingSeconds = 1.0;
@@ -137,6 +141,7 @@ private:
     DelayLine dry_, hostBypass_;
 
     LoudnessMeter inputMeter_, outputMeter_;
+    TranslationAnalyzer translation_;
     double matchDb_ = 0.0, platformInDb_ = 0.0, platformOutDb_ = 0.0;
     float appliedGain_ = 1.0f;  // last gain written, to ramp from
 

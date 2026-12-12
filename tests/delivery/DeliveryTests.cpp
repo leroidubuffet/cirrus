@@ -203,6 +203,24 @@ TEST_CASE ("Reports export to JSON and Markdown", "[delivery]")
     CHECK (toText (r).find ("Spotify: FAIL") != std::string::npos);
 }
 
+TEST_CASE ("The report includes translation checks without failing any platform", "[delivery]")
+{
+    // Out-of-phase sides: a translation problem, but every platform limit is met.
+    auto m = sine (-20.0);
+    for (auto& v : m.channels[1])
+        v = -v;
+    const auto r = analyse (m, { findTarget ("spotify") }, noCodecs());
+    REQUIRE (r.translation.stereo);
+    CHECK (r.translation.correlation < -0.99);
+    REQUIRE_FALSE (r.translationIssues.empty());
+    CHECK (r.translationIssues.front().severity == cirrus::core::Severity::problem);
+    CHECK (r.passed());
+    CHECK (toJson (r).find ("\"id\": \"mono_fold_down\"") != std::string::npos);
+    CHECK (toMarkdown (r).find ("## Translation") != std::string::npos);
+    CHECK (toMarkdown (r).find ("Imaging: width (coming in M2)") != std::string::npos);
+    CHECK (toText (r).find ("Listen in mono") != std::string::npos);
+}
+
 TEST_CASE ("Bad input is rejected", "[delivery]")
 {
     CHECK_THROWS_AS (analyse (Master {}, { findTarget ("spotify") }), std::invalid_argument);

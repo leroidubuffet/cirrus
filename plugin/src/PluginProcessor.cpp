@@ -46,6 +46,7 @@ core::MonitorSettings CirrusProcessor::monitorSettings() const noexcept
     m.deltaModule = listen >= 2 ? (core::Module) (listen - 2) : core::Module::limiter;
     m.level = (core::MonitorSettings::Level) juce::jlimit (0, 2, level_.load());
     m.freeze = freeze_.load();
+    m.mono = mono_.load();
     m.platform = platforms_[(std::size_t) juce::jlimit (0, 1, platform_.load())];
     return m;
 }
@@ -56,11 +57,12 @@ void CirrusProcessor::setMonitoring (const Monitoring& m) noexcept
     level_ = juce::jlimit (0, 2, m.level);
     platform_ = juce::jlimit (0, 1, m.platform);
     freeze_ = m.freeze;
+    mono_ = m.mono;
 }
 
 CirrusProcessor::Monitoring CirrusProcessor::monitoring() const noexcept
 {
-    return { listen_.load(), level_.load(), platform_.load(), freeze_.load() };
+    return { listen_.load(), level_.load(), platform_.load(), freeze_.load(), mono_.load() };
 }
 
 void CirrusProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)

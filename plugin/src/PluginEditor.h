@@ -23,7 +23,7 @@ private:
 
     CirrusProcessor& processor_;
     juce::ComboBox listen_, level_, platform_;
-    juce::ToggleButton freeze_ { "Freeze level" };
+    juce::ToggleButton freeze_ { "Freeze level" }, mono_ { "Mono" };
     juce::Label listenLabel_ { {}, "Listen" }, levelLabel_ { {}, "Level" }, platformLabel_ { {}, "Platform" };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CirrusEditor)

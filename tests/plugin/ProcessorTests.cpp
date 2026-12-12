@@ -107,7 +107,7 @@ TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
     p.getParameter ("ceiling")->setValueNotifyingHost (p.getParameter ("ceiling")->convertTo0to1 (-2.5f));
     p.getParameter ("clipper_on")->setValueNotifyingHost (1.0f);
     p.getParameter ("output_format")->setValueNotifyingHost (1.0f);  // PCM 16-bit
-    processor.setMonitoring ({ 2, 1, 1, true });                       // a monitoring state
+    processor.setMonitoring ({ 2, 1, 1, true, true });                       // a monitoring state
 
     juce::MemoryBlock saved;
     processor.getStateInformation (saved);
@@ -121,6 +121,7 @@ TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
     CHECK ((int) q.getRawParameterValue ("output_format")->load() == 2);
     CHECK (other.monitoring().listen == 0);  // monitoring is never restored
     CHECK (other.monitoring().level == 0);
+    CHECK_FALSE (other.monitoring().mono);
 
     juce::MemoryBlock again;
     other.getStateInformation (again);

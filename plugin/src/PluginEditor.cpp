@@ -23,16 +23,19 @@ CirrusEditor::CirrusEditor (CirrusProcessor& p)
     setUp (listen_, listenLabel_, params::listenChoices, now.listen);
     setUp (level_, levelLabel_, params::levelChoices, now.level);
     setUp (platform_, platformLabel_, params::platformChoices, now.platform);
-    freeze_.setToggleState (now.freeze, juce::dontSendNotification);
-    freeze_.onClick = [this] { push(); };
-    addAndMakeVisible (freeze_);
+    for (auto [button, on] : { std::pair { &freeze_, now.freeze }, std::pair { &mono_, now.mono } })
+    {
+        button->setToggleState (on, juce::dontSendNotification);
+        button->onClick = [this] { push(); };
+        addAndMakeVisible (*button);
+    }
     setSize (480, 300);
 }
 
 void CirrusEditor::push()
 {
     processor_.setMonitoring ({ listen_.getSelectedItemIndex(), level_.getSelectedItemIndex(),
-                                platform_.getSelectedItemIndex(), freeze_.getToggleState() });
+                                platform_.getSelectedItemIndex(), freeze_.getToggleState(), mono_.getToggleState() });
 }
 
 void CirrusEditor::paint (juce::Graphics& g)
@@ -55,7 +58,9 @@ void CirrusEditor::resized()
         box->setBounds (area.removeFromTop (28));
         area.removeFromTop (12);
     }
-    freeze_.setBounds (area.removeFromTop (28));
+    auto row = area.removeFromTop (28);
+    freeze_.setBounds (row.removeFromLeft (row.getWidth() / 2));
+    mono_.setBounds (row);
 }
 
 } // namespace cirrus
