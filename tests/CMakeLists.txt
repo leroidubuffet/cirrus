@@ -123,6 +123,26 @@ if(TARGET cirrus_cli)
     set_tests_properties(cli_deliver_quiet_master_passes cli_deliver_hot_master_fails
         PROPERTIES FIXTURES_REQUIRED cli_delivery_sines)
 
+    # M1 gate (issue #28): the true-peak ceiling holds on the stress suite at every rate...
+    add_test(NAME truepeak_gate COMMAND ${cli} truepeak-gate --no-codecs)
+    set_tests_properties(truepeak_gate PROPERTIES LABELS conformance)
+    # ...and codec overs are reported correctly: the reported decoded true peak is the decoded
+    # file's own, and "over" and the exit code follow it.
+    add_test(NAME cli_render_program_limited
+        COMMAND ${cli} render limit-tp ${work}/program_48000.wav ${work}/program_limited.wav)
+    set_tests_properties(cli_render_program_limited PROPERTIES
+        FIXTURES_REQUIRED cli_program_48000 FIXTURES_SETUP cli_program_limited)
+    set(gate_codecs vorbis)
+    if(APPLE OR WIN32)
+        list(APPEND gate_codecs aac)  # Linux has no system AAC encoder
+    endif()
+    foreach(codec ${gate_codecs})
+        add_test(NAME codec_overs_reported_${codec}
+            COMMAND ${CMAKE_COMMAND} -DCLI=${cli} -DMASTER=${work}/program_limited.wav -DWORK=${work}
+                    -DCODEC=${codec} -DBITRATE=256 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/CodecOversReported.cmake)
+        set_tests_properties(codec_overs_reported_${codec} PROPERTIES FIXTURES_REQUIRED cli_program_limited)
+    endforeach()
+
     # The checks must fail when they should.
     add_test(NAME cli_generate_noise COMMAND ${cli} generate noise ${work}/noise_48000.wav --seconds 20 --level -20)
     set_tests_properties(cli_generate_noise PROPERTIES FIXTURES_SETUP cli_noise)

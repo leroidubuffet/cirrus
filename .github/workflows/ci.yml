@@ -94,6 +94,14 @@ jobs:
             "$cli" truepeak-error --rate $rate --check --json-out truepeak-error-$rate.json --markdown-out "$GITHUB_STEP_SUMMARY"
           done
 
+      - name: True-peak gate (M1, #28)
+        # The stress suite through the true-peak limiter at 44.1, 48 and 96 kHz, with codec overs.
+        shell: bash
+        run: |
+          cli=build/tools/cli/cirrus-cli
+          if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
+          "$cli" truepeak-gate --json-out truepeak-gate.json --markdown-out "$GITHUB_STEP_SUMMARY"
+
       - name: Upload conformance results
         if: always()
         uses: actions/upload-artifact@v4
@@ -102,6 +110,7 @@ jobs:
           path: |
             conformance-48000.json
             truepeak-error-*.json
+            truepeak-gate.json
           if-no-files-found: ignore
           retention-days: 90
 

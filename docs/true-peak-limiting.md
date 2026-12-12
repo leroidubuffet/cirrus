@@ -35,7 +35,7 @@ That is the limit of an ideal 8x interpolator, 20 log₁₀ cos(π f / 8 fs), pl
 
 ## Stress results
 
-The stress signals are in `reference/cirrus_ref/stress.py`, with a C++ equivalent in `tests/core/TruePeakLimiterTests.cpp`. Each is 1 s of stereo, driven 6 to 25 dB over the ceiling and faded in and out over 10 ms. The fade matters because an abrupt edge is itself a full-band event that no two meters read alike. The table shows the output's true peak on Cirrus's BS.1770-5 meter, with a −1 dBTP ceiling and default settings:
+The stress signals are in `reference/cirrus_ref/stress.py`, with a C++ equivalent in `tests/support/StressSignals.h` that the unit tests and the M1 gate share. The gate re-runs the suite on every CI build and also reports codec overs (`docs/conformance/truepeak-gate.md`). Each is 1 s of stereo, driven 6 to 25 dB over the ceiling and faded in and out over 10 ms. The fade matters because an abrupt edge is itself a full-band event that no two meters read alike. The table shows the output's true peak on Cirrus's BS.1770-5 meter, with a −1 dBTP ceiling and default settings:
 
 | Signal | Input | 44.1 kHz | 48 kHz | 96 kHz |
 |---|---|---|---|---|

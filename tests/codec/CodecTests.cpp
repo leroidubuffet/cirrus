@@ -96,7 +96,7 @@ TEST_CASE ("Resampler round trip is transparent in the audio band", "[codec][res
 TEST_CASE ("Codec round trip is sample-aligned and faithful", "[codec]")
 {
     const auto kind = GENERATE (Kind::opus, Kind::vorbis, Kind::aac);
-    const int rate = GENERATE (44100, 48000);
+    const int rate = GENERATE (44100, 48000, 96000);
     if (! available (kind))
         SKIP (name (kind) << " is not available on this platform");
     INFO (name (kind) << " at " << rate << " Hz");
@@ -110,6 +110,7 @@ TEST_CASE ("Codec round trip is sample-aligned and faithful", "[codec]")
         CHECK ((r.bitrateKbps > 0 && r.bitrateKbps <= 256));
     else
         CHECK (r.bitrateKbps == 256);
+    CHECK (r.codecRate == (kind == Kind::opus || rate == 96000 ? 48000 : rate));
     CHECK_FALSE (r.encoder.empty());
     for (int c = 0; c < 2; ++c)
     {

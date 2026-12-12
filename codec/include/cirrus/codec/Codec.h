@@ -30,7 +30,8 @@ struct Result
     std::vector<std::vector<float>> channels;  ///< same rate and length as the input
     std::string encoder;                       ///< encoder name and version, for display
     int bitrateKbps = 0;                       ///< as requested
-    int codecRate = 0;                         ///< the rate the codec ran at (Opus: always 48000)
+    int codecRate = 0;                         ///< the rate the codec ran at (Opus: always 48000;
+                                               ///< AAC and Vorbis: 44100 or 48000 above 48 kHz)
     int removedDelay = 0;                      ///< encoder delay removed, in codec-rate samples
 };
 
