@@ -1,9 +1,13 @@
 #include "PluginProcessor.h"
 
+#include <cirrus/core/LoudnessMeter.h>
+
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstring>
 #include <random>
+#include <vector>
 
 namespace
 {
@@ -18,45 +22,65 @@ void fillNoise (juce::AudioBuffer<float>& buffer, unsigned seed)
             buffer.setSample (ch, i, dist (rng));
 }
 
-bool buffersAreIdentical (const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b)
-{
-    const auto bytes = sizeof (float) * (size_t) a.getNumSamples();
-
-    for (int ch = 0; ch < a.getNumChannels(); ++ch)
-        if (std::memcmp (a.getReadPointer (ch), b.getReadPointer (ch), bytes) != 0)
-            return false;
-
-    return true;
-}
-
 } // namespace
 
-TEST_CASE ("Processor passes audio through bit for bit", "[plugin]")
+TEST_CASE ("Processor holds the ceiling at a constant latency", "[plugin]")
 {
     constexpr int blockSize = 256;
-    constexpr int numBlocks = 64;
+    constexpr int numBlocks = 400;
 
     for (const double sampleRate : { 44100.0, 48000.0, 96000.0, 192000.0 })
     {
+        INFO (sampleRate << " Hz");
         cirrus::CirrusProcessor processor;
         processor.setPlayConfigDetails (2, 2, sampleRate, blockSize);
         processor.prepareToPlay (sampleRate, blockSize);
+        REQUIRE (processor.chainReady());
+        const int latency = processor.getLatencySamples();
+        CHECK (latency > 0);
 
+        cirrus::core::LoudnessMeter meter;
+        meter.prepare (sampleRate, 2);
         juce::AudioBuffer<float> buffer (2, blockSize);
         juce::MidiBuffer midi;
-
         for (int block = 0; block < numBlocks; ++block)
         {
-            fillNoise (buffer, (unsigned) block);
-            const juce::AudioBuffer<float> expected (buffer);
-
+            fillNoise (buffer, (unsigned) block);  // full-scale noise: far over the -1 dBTP default
+            buffer.applyGain (2.0f);
             processor.processBlock (buffer, midi);
-            REQUIRE (buffersAreIdentical (buffer, expected));
+            meter.process (buffer.getArrayOfReadPointers(), blockSize);
         }
+        CHECK (meter.truePeak() <= -1.0);
 
-        CHECK (processor.getLatencySamples() == 0);
+        // Changing settings never changes the latency (ADR 0002).
+        processor.parameters().getParameter ("clipper_on")->setValueNotifyingHost (1.0f);
+        processor.parameters().getParameter ("lookahead")->setValueNotifyingHost (0.0f);
+        processor.processBlock (buffer, midi);
+        CHECK (processor.getLatencySamples() == latency);
         processor.releaseResources();
     }
+}
+
+TEST_CASE ("Bypassed, the processor delays by its latency", "[plugin]")
+{
+    constexpr int blockSize = 128;
+    cirrus::CirrusProcessor processor;
+    processor.setPlayConfigDetails (2, 2, 48000.0, blockSize);
+    processor.prepareToPlay (48000.0, blockSize);
+    const int latency = processor.getLatencySamples();
+
+    std::vector<float> in, out;
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    juce::MidiBuffer midi;
+    for (int block = 0; block < 20; ++block)
+    {
+        fillNoise (buffer, (unsigned) block + 100);
+        in.insert (in.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + blockSize);
+        processor.processBlockBypassed (buffer, midi);
+        out.insert (out.end(), buffer.getReadPointer (0), buffer.getReadPointer (0) + blockSize);
+    }
+    // Bit for bit: memcmp, since -Wfloat-equal rightly flags == on floats elsewhere.
+    CHECK (std::memcmp (out.data() + latency, in.data(), sizeof (float) * (in.size() - (std::size_t) latency)) == 0);
 }
 
 TEST_CASE ("Processor accepts mono and stereo only", "[plugin]")
@@ -79,15 +103,37 @@ TEST_CASE ("Processor accepts mono and stereo only", "[plugin]")
 TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
 {
     cirrus::CirrusProcessor processor;
+    auto& p = processor.parameters();
+    p.getParameter ("ceiling")->setValueNotifyingHost (p.getParameter ("ceiling")->convertTo0to1 (-2.5f));
+    p.getParameter ("clipper_on")->setValueNotifyingHost (1.0f);
+    p.getParameter ("output_format")->setValueNotifyingHost (1.0f);  // PCM 16-bit
+    p.getParameter ("listen")->setValueNotifyingHost (1.0f);          // a monitoring state
 
     juce::MemoryBlock saved;
     processor.getStateInformation (saved);
     REQUIRE (saved.getSize() > 0);
-    processor.setStateInformation (saved.getData(), (int) saved.getSize());
+
+    cirrus::CirrusProcessor other;
+    other.setStateInformation (saved.getData(), (int) saved.getSize());
+    auto& q = other.parameters();
+    CHECK (q.getRawParameterValue ("ceiling")->load() == Catch::Approx (-2.5f));
+    CHECK (q.getRawParameterValue ("clipper_on")->load() == Catch::Approx (1.0f));
+    CHECK ((int) q.getRawParameterValue ("output_format")->load() == 2);
+    CHECK (q.getRawParameterValue ("listen")->load() == Catch::Approx (0.0f));  // monitoring is never restored
 
     juce::MemoryBlock again;
-    processor.getStateInformation (again);
+    other.getStateInformation (again);
     CHECK (saved == again);
+
+    // Loading a state resets everything it does not mention.
+    processor.setStateInformation (saved.getData(), (int) saved.getSize());
+    const char v1[] = "<?xml version=\"1.0\"?><CirrusState schemaVersion=\"1\"/>";
+    auto xml = juce::parseXML (juce::String (v1));
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*xml, old);
+    processor.setStateInformation (old.getData(), (int) old.getSize());
+    CHECK (p.getRawParameterValue ("ceiling")->load() == Catch::Approx (-1.0f));
+    CHECK (p.getRawParameterValue ("clipper_on")->load() == Catch::Approx (0.0f));
 
     const char garbage[] = "not a cirrus state";
     processor.setStateInformation (garbage, (int) sizeof (garbage));

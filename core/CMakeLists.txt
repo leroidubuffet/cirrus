@@ -1,18 +1,22 @@
 add_library(cirrus_core STATIC
     src/Chain.cpp
     src/Clipper.cpp
+    src/DelayLine.cpp
     src/Dither.cpp
     src/Limiter.cpp
     src/LoudnessMeter.cpp
     src/OversampledBlock.cpp
+    src/Playback.cpp
     src/TruePeakLimiter.cpp
     src/Version.cpp
     include/cirrus/core/Chain.h
     include/cirrus/core/Clipper.h
+    include/cirrus/core/DelayLine.h
     include/cirrus/core/Dither.h
     include/cirrus/core/Limiter.h
     include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/OversampledBlock.h
+    include/cirrus/core/Playback.h
     include/cirrus/core/TruePeakLimiter.h
     include/cirrus/core/Realtime.h
     include/cirrus/core/Version.h)

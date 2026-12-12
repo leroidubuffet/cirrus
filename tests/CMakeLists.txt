@@ -78,14 +78,14 @@ if(TARGET cirrus_cli)
         set_tests_properties(cli_measure_matches_reference_${rate} PROPERTIES FIXTURES_REQUIRED cli_program_${rate})
     endforeach()
 
-    # The chain renders the programme unchanged while it is a pass-through.
+    # The default chain (true-peak limiter at -1 dBTP) delivers the programme under the ceiling.
     # An odd block size exercises partial blocks.
     add_test(NAME cli_render_chain
         COMMAND ${cli} render chain ${work}/program_48000.wav ${work}/chain_48000.wav --block-size 333)
     set_tests_properties(cli_render_chain PROPERTIES FIXTURES_REQUIRED cli_program_48000 FIXTURES_SETUP cli_chain)
-    add_test(NAME cli_chain_is_pass_through
-        COMMAND ${cli} compare ${work}/chain_48000.wav ${work}/program_48000.wav)
-    set_tests_properties(cli_chain_is_pass_through PROPERTIES FIXTURES_REQUIRED cli_chain)
+    add_test(NAME cli_chain_holds_the_ceiling
+        COMMAND ${cli} deliver ${work}/chain_48000.wav --target apple-music --no-codecs)
+    set_tests_properties(cli_chain_holds_the_ceiling PROPERTIES FIXTURES_REQUIRED cli_chain)
 
     # Integer PCM output is dithered and noise shaped (issue #21): the shaped error peaks near 10 LSB.
     foreach(bits 16 24)
@@ -98,8 +98,8 @@ if(TARGET cirrus_cli)
             COMMAND ${cli} render chain ${work}/program_48000.wav ${work}/chain_pcm${bits}.wav --format pcm${bits} --noise-shaping)
         set_tests_properties(cli_render_pcm${bits} PROPERTIES FIXTURES_REQUIRED cli_program_48000 FIXTURES_SETUP cli_pcm${bits})
         add_test(NAME cli_pcm${bits}_is_within_dither
-            COMMAND ${cli} compare ${work}/chain_pcm${bits}.wav ${work}/program_48000.wav --tolerance-db ${tolerance})
-        set_tests_properties(cli_pcm${bits}_is_within_dither PROPERTIES FIXTURES_REQUIRED cli_pcm${bits})
+            COMMAND ${cli} compare ${work}/chain_pcm${bits}.wav ${work}/chain_48000.wav --tolerance-db ${tolerance})
+        set_tests_properties(cli_pcm${bits}_is_within_dither PROPERTIES FIXTURES_REQUIRED "cli_pcm${bits};cli_chain")
     endforeach()
 
     # EBU Tech 3341 and 3342 minimum requirements, synthesized from the specifications

@@ -149,7 +149,7 @@ namespace
             { "oversample-iir", oversample (core::OversamplingMode::lowLatency,
                                             "Oversampled block, low latency IIR, nothing inside (conversion only)") },
             { "chain",
-              { "The full mastering chain (currently a pass-through)",
+              { "The delivery chain with its defaults: true-peak limiter at -1 dBTP (clipper off, float output)",
                 [chain] (const Audio& a, int blockSize)
                 {
                     chain->prepare ({ a.sampleRate, blockSize, a.numChannels() });

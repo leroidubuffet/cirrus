@@ -1,5 +1,8 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
+#include "Parameters.h"
+
+#include <cirrus/delivery/Targets.h>
 
 namespace cirrus
 {
@@ -7,14 +10,60 @@ namespace cirrus
 CirrusProcessor::CirrusProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
+                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      parameters_ (*this, nullptr, "Parameters", params::layout())
 {
+    auto get = [this] (const char* id) { return parameters_.getRawParameterValue (id); };
+    raw_ = { get (params::limiterOn), get (params::ceiling), get (params::lookahead), get (params::release),
+             get (params::adaptive), get (params::clipperOn), get (params::clipperDrive), get (params::clipperCeiling),
+             get (params::clipperKnee), get (params::outputFormat), get (params::noiseShaping), get (params::listen),
+             get (params::level), get (params::platform), get (params::freeze) };
+
+    // The playback rules come from the delivery targets, so the preview and the delivery
+    // report always agree (docs/delivery-report.md).
+    for (std::size_t i = 0; i < platforms_.size(); ++i)
+        if (const auto* t = delivery::findTarget (params::platformIds[i]); t != nullptr && t->normalization)
+            platforms_[i] = t->normalization->playback;
+}
+
+core::ChainSettings CirrusProcessor::chainSettings() const noexcept
+{
+    core::ChainSettings s;
+    s.limiterOn = raw_.limiterOn->load() > 0.5f;
+    s.limiter = { raw_.ceiling->load(), raw_.lookahead->load(), raw_.release->load(), raw_.adaptive->load() };
+    s.clipperOn = raw_.clipperOn->load() > 0.5f;
+    s.clipper = { raw_.clipperCeiling->load(), raw_.clipperKnee->load(), raw_.clipperDrive->load() };
+    static constexpr core::OutputFormat formats[] { core::OutputFormat::float32, core::OutputFormat::pcm24, core::OutputFormat::pcm16 };
+    s.dither = { formats[juce::jlimit (0, 2, (int) raw_.outputFormat->load())], raw_.noiseShaping->load() > 0.5f };
+    return s;
+}
+
+core::MonitorSettings CirrusProcessor::monitorSettings() const noexcept
+{
+    using Listen = core::MonitorSettings::Listen;
+    core::MonitorSettings m;
+    const int listen = juce::jlimit (0, 4, (int) raw_.listen->load());
+    m.listen = listen == 0 ? Listen::output : listen == 1 ? Listen::input : Listen::delta;
+    m.deltaModule = listen >= 2 ? (core::Module) (listen - 2) : core::Module::limiter;
+    m.level = (core::MonitorSettings::Level) juce::jlimit (0, 2, (int) raw_.level->load());
+    m.freeze = raw_.freeze->load() > 0.5f;
+    m.platform = platforms_[(std::size_t) juce::jlimit (0, 1, (int) raw_.platform->load())];
+    return m;
 }
 
 void CirrusProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
-    chain_.prepare ({ sampleRate, samplesPerBlock, getTotalNumOutputChannels() });
-    setLatencySamples (chain_.latencySamples());
+    try
+    {
+        chain_.setSettings (chainSettings());
+        chain_.prepare ({ sampleRate, samplesPerBlock, getTotalNumOutputChannels() });
+        ready_ = true;
+    }
+    catch (const std::exception&)
+    {
+        ready_ = false;  // a rate the chain cannot run at: pass audio through, report no latency
+    }
+    setLatencySamples (ready_ ? chain_.latencySamples() : 0);
 }
 
 void CirrusProcessor::releaseResources() {}
@@ -36,7 +85,18 @@ void CirrusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     for (auto ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
 
+    if (! ready_)
+        return;
+    chain_.setSettings (chainSettings());
+    chain_.setMonitor (monitorSettings());
     chain_.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+}
+
+void CirrusProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) CIRRUS_NONBLOCKING
+{
+    // Bypassed, the plugin still delays by its reported latency, so the track stays in time.
+    if (ready_)
+        chain_.processBypassed (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* CirrusProcessor::createEditor()
@@ -49,6 +109,19 @@ void CirrusProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::ValueTree state ("CirrusState");
     state.setProperty ("schemaVersion", stateSchemaVersion, nullptr);
 
+    juce::ValueTree algorithms ("Algorithms");
+    algorithms.setProperty ("clipper", clipperAlgorithm, nullptr);
+    algorithms.setProperty ("limiter", limiterAlgorithm, nullptr);
+    algorithms.setProperty ("dither", ditherAlgorithm, nullptr);
+    state.appendChild (algorithms, nullptr);
+
+    // Chain parameters only, as plain values: monitoring is never saved.
+    juce::ValueTree values ("Parameters");
+    for (const char* id : params::saved)
+        if (auto* p = parameters_.getParameter (id))
+            values.setProperty (id, p->convertFrom0to1 (p->getValue()), nullptr);
+    state.appendChild (values, nullptr);
+
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -59,8 +132,26 @@ void CirrusProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     if (xml == nullptr || ! xml->hasTagName ("CirrusState"))
         return;
+    const auto state = juce::ValueTree::fromXml (*xml);
 
-    // Nothing to restore yet. Later schema versions migrate forward here (ADR 0004).
+    // Every load starts from the defaults, so a value missing from an older state (schema 1
+    // had none) gets its default rather than whatever was there before.
+    for (const char* id : params::saved)
+        if (auto* p = parameters_.getParameter (id))
+            p->setValueNotifyingHost (p->getDefaultValue());
+    // Schema 2 and later: the saved chain parameters. A newer schema loads what it knows.
+    if ((int) state.getProperty ("schemaVersion", 1) >= 2)
+    {
+        const auto values = state.getChildWithName ("Parameters");
+        for (const char* id : params::saved)
+            if (auto* p = parameters_.getParameter (id); p != nullptr && values.hasProperty (id))
+                p->setValueNotifyingHost (p->convertTo0to1 ((float) values.getProperty (id)));
+    }
+
+    // A session never reopens in a monitoring state.
+    for (const char* id : params::monitoring)
+        if (auto* p = parameters_.getParameter (id))
+            p->setValueNotifyingHost (p->getDefaultValue());
 }
 
 } // namespace cirrus

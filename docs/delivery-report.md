@@ -50,7 +50,7 @@ From the [Apple Video and Audio Asset Guide](https://help.apple.com/itc/videoaud
 | AAC 256 kbit/s encode | decoded true peak ≤ 0 dBTP | official |
 | Playback level | about -16 LUFS | **third-party**, informative |
 
-Apple publishes no loudness target for stereo music. The -16 LUFS Sound Check reference is widely measured (for example [Production Expert](https://www.production-expert.com/production-expert-1/apple-choose-16lufs-loudness-level-for-apple-music-heres-why)) but not documented by Apple. Measurements also disagree on whether Sound Check raises quiet tracks, so the report shows the gain as if it did and says so.
+Apple publishes no loudness target for stereo music. The -16 LUFS Sound Check reference is widely measured (for example [Production Expert](https://www.production-expert.com/production-expert-1/apple-choose-16lufs-loudness-level-for-apple-music-heres-why)) but not documented by Apple. Measurements also disagree on whether Sound Check raises quiet tracks, so the report does not raise them and says so. The plugin's platform playback preview follows the same rule (`core::normalizationGainDb`).
 
 ### Apple Music, Dolby Atmos
 

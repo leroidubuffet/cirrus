@@ -25,6 +25,8 @@ clap_juce_extensions_plugin(TARGET Cirrus
     CLAP_FEATURES audio-effect mastering stereo)
 
 target_sources(Cirrus PRIVATE
+    src/Parameters.cpp
+    src/Parameters.h
     src/PluginProcessor.cpp
     src/PluginEditor.cpp)
 
@@ -36,6 +38,7 @@ target_compile_definitions(Cirrus PUBLIC
 target_link_libraries(Cirrus
     PRIVATE
         cirrus::core
+        cirrus::delivery
         juce::juce_audio_utils
     PUBLIC
         juce::juce_recommended_config_flags

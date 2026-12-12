@@ -4,6 +4,7 @@
 // report can say which limits are a platform's own and which are not.
 
 #include <cirrus/codec/Codec.h>
+#include <cirrus/core/Playback.h>
 
 #include <optional>
 #include <string>
@@ -43,13 +44,11 @@ struct CodecCheck
     Source source;
 };
 
-/** How the platform sets playback level: informative, never pass or fail. */
+/** How the platform sets playback level: informative, never pass or fail. The same rule
+    drives the plugin's platform playback preview (core::Chain, issue #24). */
 struct Normalization
 {
-    double referenceLufs = -14.0;
-    /** Whether quiet tracks are turned up, and if so the true-peak headroom left above them. */
-    bool raisesQuietTracks = false;
-    double headroomDb = 1.0;
+    core::PlaybackNormalization playback;
     Source source;
 };
 
