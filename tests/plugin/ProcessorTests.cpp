@@ -107,7 +107,7 @@ TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
     p.getParameter ("ceiling")->setValueNotifyingHost (p.getParameter ("ceiling")->convertTo0to1 (-2.5f));
     p.getParameter ("clipper_on")->setValueNotifyingHost (1.0f);
     p.getParameter ("output_format")->setValueNotifyingHost (1.0f);  // PCM 16-bit
-    p.getParameter ("listen")->setValueNotifyingHost (1.0f);          // a monitoring state
+    processor.setMonitoring ({ 2, 1, 1, true });                       // a monitoring state
 
     juce::MemoryBlock saved;
     processor.getStateInformation (saved);
@@ -119,7 +119,8 @@ TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
     CHECK (q.getRawParameterValue ("ceiling")->load() == Catch::Approx (-2.5f));
     CHECK (q.getRawParameterValue ("clipper_on")->load() == Catch::Approx (1.0f));
     CHECK ((int) q.getRawParameterValue ("output_format")->load() == 2);
-    CHECK (q.getRawParameterValue ("listen")->load() == Catch::Approx (0.0f));  // monitoring is never restored
+    CHECK (other.monitoring().listen == 0);  // monitoring is never restored
+    CHECK (other.monitoring().level == 0);
 
     juce::MemoryBlock again;
     other.getStateInformation (again);
@@ -134,6 +135,7 @@ TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
     processor.setStateInformation (old.getData(), (int) old.getSize());
     CHECK (p.getRawParameterValue ("ceiling")->load() == Catch::Approx (-1.0f));
     CHECK (p.getRawParameterValue ("clipper_on")->load() == Catch::Approx (0.0f));
+    CHECK (processor.monitoring().listen == 0);  // loading resets monitoring, here set before saving
 
     const char garbage[] = "not a cirrus state";
     processor.setStateInformation (garbage, (int) sizeof (garbage));

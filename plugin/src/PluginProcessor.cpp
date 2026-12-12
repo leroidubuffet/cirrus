@@ -16,8 +16,7 @@ CirrusProcessor::CirrusProcessor()
     auto get = [this] (const char* id) { return parameters_.getRawParameterValue (id); };
     raw_ = { get (params::limiterOn), get (params::ceiling), get (params::lookahead), get (params::release),
              get (params::adaptive), get (params::clipperOn), get (params::clipperDrive), get (params::clipperCeiling),
-             get (params::clipperKnee), get (params::outputFormat), get (params::noiseShaping), get (params::listen),
-             get (params::level), get (params::platform), get (params::freeze) };
+             get (params::clipperKnee), get (params::outputFormat), get (params::noiseShaping) };
 
     // The playback rules come from the delivery targets, so the preview and the delivery
     // report always agree (docs/delivery-report.md).
@@ -42,13 +41,26 @@ core::MonitorSettings CirrusProcessor::monitorSettings() const noexcept
 {
     using Listen = core::MonitorSettings::Listen;
     core::MonitorSettings m;
-    const int listen = juce::jlimit (0, 4, (int) raw_.listen->load());
+    const int listen = juce::jlimit (0, 4, listen_.load());
     m.listen = listen == 0 ? Listen::output : listen == 1 ? Listen::input : Listen::delta;
     m.deltaModule = listen >= 2 ? (core::Module) (listen - 2) : core::Module::limiter;
-    m.level = (core::MonitorSettings::Level) juce::jlimit (0, 2, (int) raw_.level->load());
-    m.freeze = raw_.freeze->load() > 0.5f;
-    m.platform = platforms_[(std::size_t) juce::jlimit (0, 1, (int) raw_.platform->load())];
+    m.level = (core::MonitorSettings::Level) juce::jlimit (0, 2, level_.load());
+    m.freeze = freeze_.load();
+    m.platform = platforms_[(std::size_t) juce::jlimit (0, 1, platform_.load())];
     return m;
+}
+
+void CirrusProcessor::setMonitoring (const Monitoring& m) noexcept
+{
+    listen_ = juce::jlimit (0, 4, m.listen);
+    level_ = juce::jlimit (0, 2, m.level);
+    platform_ = juce::jlimit (0, 1, m.platform);
+    freeze_ = m.freeze;
+}
+
+CirrusProcessor::Monitoring CirrusProcessor::monitoring() const noexcept
+{
+    return { listen_.load(), level_.load(), platform_.load(), freeze_.load() };
 }
 
 void CirrusProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
@@ -115,7 +127,7 @@ void CirrusProcessor::getStateInformation (juce::MemoryBlock& destData)
     algorithms.setProperty ("dither", ditherAlgorithm, nullptr);
     state.appendChild (algorithms, nullptr);
 
-    // Chain parameters only, as plain values: monitoring is never saved.
+    // The chain parameters, as plain values. Monitoring is not a parameter and is never saved.
     juce::ValueTree values ("Parameters");
     for (const char* id : params::saved)
         if (auto* p = parameters_.getParameter (id))
@@ -149,9 +161,7 @@ void CirrusProcessor::setStateInformation (const void* data, int sizeInBytes)
     }
 
     // A session never reopens in a monitoring state.
-    for (const char* id : params::monitoring)
-        if (auto* p = parameters_.getParameter (id))
-            p->setValueNotifyingHost (p->getDefaultValue());
+    setMonitoring ({});
 }
 
 } // namespace cirrus

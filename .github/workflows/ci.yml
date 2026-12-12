@@ -178,9 +178,7 @@ jobs:
         run: |
           CV=$(find validators -type f \( -name clap-validator -o -name clap-validator.exe \) | head -1)
           chmod +x "$CV"
-          # param-conversions divides by zero in the validator itself when a plugin has no parameters.
-          # Re-enable it once Cirrus exposes parameters.
-          "$CV" validate --only-failed -x param-conversions build/plugin/Cirrus_artefacts/Release/CLAP/Cirrus.clap
+          "$CV" validate --only-failed build/plugin/Cirrus_artefacts/Release/CLAP/Cirrus.clap
 
       - name: Upload plugins
         if: always()

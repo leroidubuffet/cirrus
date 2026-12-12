@@ -17,10 +17,6 @@ namespace
         return juce::AudioParameterFloatAttributes().withLabel (label);
     }
 
-    juce::AudioParameterChoiceAttributes notAutomatable()
-    {
-        return juce::AudioParameterChoiceAttributes().withAutomatable (false);
-    }
 } // namespace
 
 juce::AudioProcessorValueTreeState::ParameterLayout layout()
@@ -40,11 +36,6 @@ juce::AudioProcessorValueTreeState::ParameterLayout layout()
 
     l.add (std::make_unique<Choice> (id (outputFormat), "Output format", formatChoices, 0));
     l.add (std::make_unique<Bool> (id (noiseShaping), "Noise shaping", false));
-
-    l.add (std::make_unique<Choice> (id (listen), "Listen", listenChoices, 0, notAutomatable()));
-    l.add (std::make_unique<Choice> (id (level), "Level", levelChoices, 0, notAutomatable()));
-    l.add (std::make_unique<Choice> (id (platform), "Preview platform", platformChoices, 0, notAutomatable()));
-    l.add (std::make_unique<Bool> (id (freeze), "Freeze level", false, juce::AudioParameterBoolAttributes().withAutomatable (false)));
     return l;
 }
 } // namespace cirrus::params

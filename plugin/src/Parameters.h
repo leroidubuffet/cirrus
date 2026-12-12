@@ -20,17 +20,12 @@ inline constexpr const char* clipperKnee = "clipper_knee";
 inline constexpr const char* outputFormat = "output_format";
 inline constexpr const char* noiseShaping = "noise_shaping";
 
-// Monitoring: never saved, not automatable (core::MonitorSettings).
-inline constexpr const char* listen = "listen";
-inline constexpr const char* level = "level";
-inline constexpr const char* platform = "platform";
-inline constexpr const char* freeze = "freeze";
 
 /** The parameters saved with the session, in a fixed order. */
 inline constexpr const char* saved[] { limiterOn, ceiling, lookahead, release, adaptive, clipperOn,
                                        clipperDrive, clipperCeiling, clipperKnee, outputFormat, noiseShaping };
-/** The monitoring parameters: reset to their defaults whenever a session is loaded. */
-inline constexpr const char* monitoring[] { listen, level, platform, freeze };
+// Monitoring (Listen, Level, Preview platform, Freeze) is not a host parameter: it is not part of
+// the sound, so it is neither automated nor saved. The editor sets it on the processor.
 
 /** Listen choices, in order: matches core::MonitorSettings and core::Module. */
 inline const juce::StringArray listenChoices { "Output (B)", "Input (A)", "Delta: clipper", "Delta: limiter", "Delta: dither" };

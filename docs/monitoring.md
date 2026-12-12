@@ -1,6 +1,8 @@
 # A/B, delta and platform preview
 
-Issue #24 asks for honest comparisons. A louder version almost always sounds better, so a limiter can only be judged fairly at matched loudness. The monitoring lives in `core::Chain`, set through `MonitorSettings`, and the plugin exposes it as four parameters: Listen, Level, Preview platform and Freeze level.
+Issue #24 asks for honest comparisons. A louder version almost always sounds better, so a limiter can only be judged fairly at matched loudness. The monitoring lives in `core::Chain`, set through `MonitorSettings`. The plugin's editor has four controls for it: Listen, Level, Platform and Freeze level.
+
+These are deliberately not host parameters. Monitoring is not part of the sound, so it should be neither automated nor saved. Hosts and validators also expect every parameter to come back exactly from saved state.
 
 Monitoring changes only what you hear. It never changes the chain's processing, and it is **never saved**: a session always reopens on Output with Level off. While a monitoring state is on, the plugin's output is that state. If you bounce from the host in that state, the bounce has it too; the UI (#25) will show that clearly.
 
