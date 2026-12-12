@@ -372,7 +372,7 @@ std::string toJson (const Report& r)
     {
         const auto& is = r.translationIssues[i];
         o << (i ? ", " : "") << "{\"id\": " << jsonString (is.id) << ", \"severity\": "
-          << jsonString (is.severity == core::Severity::problem ? "problem" : "warning") << ", \"title\": " << jsonString (is.title)
+          << jsonString (core::severityName (is.severity)) << ", \"title\": " << jsonString (is.title)
           << ", \"measured\": " << jsonString (is.measured) << ", \"threshold\": " << jsonString (is.threshold)
           << ", \"remedies\": [";
         for (std::size_t k = 0; k < is.remedies.size(); ++k)

@@ -74,7 +74,7 @@ public:
     void setChannelWeight (int channel, double weight) noexcept;
 
     /** Clears every reading and all history, as if no audio had been measured. */
-    void reset() noexcept;
+    void reset() noexcept CIRRUS_NONBLOCKING;
 
     /** Measures numSamples frames, one pointer per prepared channel. */
     void process (const float* const* channels, int numSamples) noexcept CIRRUS_NONBLOCKING;

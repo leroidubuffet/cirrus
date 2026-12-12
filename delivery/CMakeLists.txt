@@ -1,8 +1,10 @@
 # Delivery report and platform targets (issue #23). Offline, no JUCE (ADR 0005).
 
 add_library(cirrus_delivery STATIC
+    include/cirrus/delivery/LiveIssues.h
     include/cirrus/delivery/Report.h
     include/cirrus/delivery/Targets.h
+    src/LiveIssues.cpp
     src/Report.cpp
     src/Targets.cpp)
 add_library(cirrus::delivery ALIAS cirrus_delivery)

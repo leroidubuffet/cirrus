@@ -87,6 +87,9 @@ public:
     /** Clears internal state, meters and monitoring gains without reallocating. */
     void reset() noexcept;
 
+    /** Clears the meters and translation checks only: the audio is untouched (issue #25). */
+    void resetReadings() noexcept CIRRUS_NONBLOCKING;
+
     void setSettings (const ChainSettings& settings) noexcept;
     void setMonitor (const MonitorSettings& monitor) noexcept;
     const ChainSettings& settings() const noexcept { return settings_; }
@@ -113,6 +116,10 @@ public:
     double limiterReductionDb() const noexcept { return limiter_.gainReductionDb(); }
     /** Translation checks on the chain output since reset (issue #54). */
     TranslationReading translation() const noexcept { return translation_.reading(); }
+    /** Highest absolute sample of the last process() call, per channel: the chain's input,
+        and its output (B) before monitoring. For level bars. */
+    float inputPeak (int channel) const noexcept { return inPeak_[(std::size_t) channel]; }
+    float outputPeak (int channel) const noexcept { return outPeak_[(std::size_t) channel]; }
 
     /** Seconds over which the matching and platform gains settle. */
     static constexpr double gainSmoothingSeconds = 1.0;
@@ -144,6 +151,7 @@ private:
     TranslationAnalyzer translation_;
     double matchDb_ = 0.0, platformInDb_ = 0.0, platformOutDb_ = 0.0;
     float appliedGain_ = 1.0f;  // last gain written, to ramp from
+    std::array<float, 8> inPeak_ {}, outPeak_ {};
 
     // Scratch, sized in prepare: [channel][sample].
     std::vector<std::vector<float>> dryBuf_, moduleIn_, delta_, deltaTmp_;

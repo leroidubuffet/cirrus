@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Readings.h"
+
 #include <cirrus/core/Chain.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -11,8 +13,9 @@ namespace cirrus
 class CirrusProcessor final : public juce::AudioProcessor
 {
 public:
-    /** Version of the saved state layout (ADR 0004). 2: chain parameters (issue #24). */
-    static constexpr int stateSchemaVersion = 2;
+    /** Version of the saved state layout (ADR 0004). 2: chain parameters (issue #24).
+        3: the destination (issue #25). */
+    static constexpr int stateSchemaVersion = 3;
     /** Algorithm version of each module, saved with the state (ADR 0004). */
     static constexpr int clipperAlgorithm = 1, limiterAlgorithm = 1, ditherAlgorithm = 1;
 
@@ -56,6 +59,19 @@ public:
     };
     void setMonitoring (const Monitoring& m) noexcept;
     Monitoring monitoring() const noexcept;
+    /** Where the master is going (issue #25): an index into params::platformIds, or -1 before
+        the user has chosen. Saved with the session, because it is the user's intent; it sets
+        what the Issues panel checks against and which platform the preview plays. */
+    int destination() const noexcept { return destination_.load(); }
+    /** Message thread. Also lowers the limiter ceiling to the destination's true-peak limit
+        if it is set higher, and points the platform preview at the destination. */
+    void chooseDestination (int index);
+
+    /** Message thread: a copy of the meters and checks for the editor. */
+    Readings takeReadings() noexcept { return readings_.take(); }
+    /** Any thread: start the meters and translation checks again, at the next block. */
+    void resetMeters() noexcept { resetRequested_ = true; }
+
     /** False if the chain could not be prepared at this rate: audio then passes through. */
     bool chainReady() const noexcept { return ready_; }
 
@@ -85,6 +101,9 @@ private:
 
     std::atomic<int> listen_ { 0 }, level_ { 0 }, platform_ { 0 };
     std::atomic<bool> freeze_ { false }, mono_ { false };
+    std::atomic<int> destination_ { -1 };
+    std::atomic<bool> resetRequested_ { false };
+    LiveReadings readings_;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (CirrusProcessor)
 };

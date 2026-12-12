@@ -60,6 +60,20 @@ void CirrusProcessor::setMonitoring (const Monitoring& m) noexcept
     mono_ = m.mono;
 }
 
+void CirrusProcessor::chooseDestination (int index)
+{
+    if (index < 0 || index >= (int) std::size (params::platformIds))
+    {
+        destination_ = -1;
+        return;
+    }
+    destination_ = index;
+    platform_ = index;
+    if (const auto* t = delivery::findTarget (params::platformIds[index]))
+        if (auto* p = parameters_.getParameter (params::ceiling); p != nullptr && raw_.ceiling->load() > (float) t->maxTruePeakDbtp.value)
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) t->maxTruePeakDbtp.value));
+}
+
 CirrusProcessor::Monitoring CirrusProcessor::monitoring() const noexcept
 {
     return { listen_.load(), level_.load(), platform_.load(), freeze_.load(), mono_.load() };
@@ -101,9 +115,15 @@ void CirrusProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (! ready_)
         return;
+    if (resetRequested_.exchange (false))
+    {
+        chain_.resetReadings();
+        readings_.restart();
+    }
     chain_.setSettings (chainSettings());
     chain_.setMonitor (monitorSettings());
     chain_.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
+    readings_.publish (chain_, chain_.spec().numChannels, buffer.getNumSamples(), getSampleRate());
 }
 
 void CirrusProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&) CIRRUS_NONBLOCKING
@@ -136,6 +156,10 @@ void CirrusProcessor::getStateInformation (juce::MemoryBlock& destData)
             values.setProperty (id, p->convertFrom0to1 (p->getValue()), nullptr);
     state.appendChild (values, nullptr);
 
+    // Schema 3: the destination, by target id so the list can grow. Absent until chosen.
+    if (const int d = destination_.load(); d >= 0 && d < (int) std::size (params::platformIds))
+        state.setProperty ("destination", params::platformIds[d], nullptr);
+
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -164,6 +188,13 @@ void CirrusProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     // A session never reopens in a monitoring state.
     setMonitoring ({});
+
+    // The destination is the user's choice: restored as saved, and not chosen if absent.
+    destination_ = -1;
+    const auto saved = state.getProperty ("destination").toString();
+    for (int i = 0; i < (int) std::size (params::platformIds); ++i)
+        if (saved == params::platformIds[i])
+            destination_ = platform_ = i;
 }
 
 } // namespace cirrus
