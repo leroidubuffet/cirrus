@@ -20,6 +20,8 @@ add_subdirectory(core)
 # Codec round trip (issue #22): AAC, Opus, Vorbis. Offline only, no JUCE.
 if(CIRRUS_BUILD_TOOLS OR CIRRUS_BUILD_PLUGIN)
     add_subdirectory(codec)
+    # Delivery report and platform targets (issue #23).
+    add_subdirectory(delivery)
 endif()
 
 if(CIRRUS_BUILD_PLUGIN)

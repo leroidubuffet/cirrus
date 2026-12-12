@@ -10,6 +10,8 @@ struct Audio
 {
     double sampleRate = 48000.0;
     std::vector<std::vector<float>> channels;
+    int bitsPerSample = 32;  ///< as stored in the file read
+    bool isFloat = true;     ///< IEEE float in the file read, rather than PCM
 
     int numChannels() const noexcept { return (int) channels.size(); }
     int numFrames() const noexcept { return channels.empty() ? 0 : (int) channels.front().size(); }

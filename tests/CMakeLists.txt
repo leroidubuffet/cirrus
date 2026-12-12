@@ -24,6 +24,13 @@ if(TARGET cirrus_codec)
     catch_discover_tests(cirrus_codec_tests DISCOVERY_MODE PRE_TEST)
 endif()
 
+# Delivery report and platform targets (issue #23).
+if(TARGET cirrus_delivery)
+    add_executable(cirrus_delivery_tests delivery/DeliveryTests.cpp)
+    target_link_libraries(cirrus_delivery_tests PRIVATE cirrus::delivery Catch2::Catch2WithMain)
+    catch_discover_tests(cirrus_delivery_tests DISCOVERY_MODE PRE_TEST)
+endif()
+
 # core/ must not depend on JUCE (ADR 0005).
 add_test(NAME core_has_no_juce_dependency
     COMMAND ${CMAKE_COMMAND} -DCORE_DIR=${PROJECT_SOURCE_DIR}/core
@@ -103,6 +110,18 @@ if(TARGET cirrus_cli)
         add_test(NAME true_peak_error_${rate} COMMAND ${cli} truepeak-error --rate ${rate} --check)
         set_tests_properties(ebu_conformance_${rate} true_peak_error_${rate} PROPERTIES LABELS conformance)
     endforeach()
+
+    # Delivery report (issue #23): a quiet master passes, a hot one fails, and both export.
+    add_test(NAME cli_generate_quiet_sine COMMAND ${cli} generate sine ${work}/sine_quiet.wav --level -20 --seconds 5)
+    add_test(NAME cli_generate_hot_sine COMMAND ${cli} generate sine ${work}/sine_hot.wav --level -0.5 --seconds 5)
+    set_tests_properties(cli_generate_quiet_sine cli_generate_hot_sine PROPERTIES FIXTURES_SETUP cli_delivery_sines)
+    add_test(NAME cli_deliver_quiet_master_passes
+        COMMAND ${cli} deliver ${work}/sine_quiet.wav --target spotify,apple-music --no-codecs
+                --json-out ${work}/delivery.json --markdown-out ${work}/delivery.md)
+    cirrus_cli_expect_mismatch(cli_deliver_hot_master_fails
+        ${cli} deliver ${work}/sine_hot.wav --target spotify --no-codecs)
+    set_tests_properties(cli_deliver_quiet_master_passes cli_deliver_hot_master_fails
+        PROPERTIES FIXTURES_REQUIRED cli_delivery_sines)
 
     # The checks must fail when they should.
     add_test(NAME cli_generate_noise COMMAND ${cli} generate noise ${work}/noise_48000.wav --seconds 20 --level -20)

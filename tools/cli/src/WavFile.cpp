@@ -23,6 +23,8 @@ Audio readWav (const std::string& path)
     const auto got = (std::size_t) drwav_read_pcm_frames_f32 (&wav, frames, interleaved.data());
     Audio audio;
     audio.sampleRate = (double) wav.sampleRate;
+    audio.bitsPerSample = (int) wav.bitsPerSample;
+    audio.isFloat = wav.translatedFormatTag == DR_WAVE_FORMAT_IEEE_FLOAT;
     drwav_uninit (&wav);
     if (got != frames)
         throw std::runtime_error ("WAV file ended early: " + path);
