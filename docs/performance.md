@@ -8,7 +8,7 @@ A mastering plugin sits at the end of the master bus, often next to a dozen othe
 |---|---|---|---|
 | Delivery limiter, share of one core at 44.1 and 48 kHz | under 1.5% | 1.27% | met |
 | Default chain (limiter, meters, translation), share of one core at 44.1 and 48 kHz | under 3% | 2.07% | met |
-| Worst callback, 64 samples at 48 kHz, full chain | under 0.333 ms (a quarter of the 1.333 ms deadline) | 0.102 ms | met |
+| Worst callback, 64 samples at 48 kHz, full chain | under 0.333 ms (a quarter of the 1.333 ms deadline) | 0.066 ms | met |
 | Loading an instance (create, restore a session, prepare at 192 kHz, open the editor and draw its first frame) | under 200 ms | 50 ms, worst of 8 | met |
 
 The reference machine is an Apple M2 (macOS 26.5, Apple clang 16, Release build). Shares are processing time over audio time on one core, in 512-sample blocks, best of three 20 s runs.
@@ -29,7 +29,7 @@ A sample-peak limiter at the base rate costs 0.08%. Most of the cost is the true
 
 Second, the default chain also meters the input and output (BS.1770-5 loudness with 4x true peak, about 0.28% each) and runs the translation analysis (0.17%). These meters drive the Issues panel and loudness matching, so they belong in the budget a user experiences.
 
-Third, the work fits easily in real time. The worst callback uses less than a thirteenth of its deadline, and at 2% of a core a single core runs about fifty instances.
+Third, the work fits easily in real time. The worst callback uses about a twentieth of its deadline, and at 2% of a core a single core runs about fifty instances.
 
 Getting below 1% would mean single-precision filters or a cheaper true-peak design. Either changes the output, so the goldens would be regenerated and the true-peak gate (#28) run again. That trade is not worth making for M1.
 
@@ -51,6 +51,8 @@ The full chain switches every module on: the clipper (oversampled, drive 3 dB), 
 
 - the share of one core taken by the delivery limiter alone, the default chain and the full chain, at 44.1, 48, 96 and 192 kHz;
 - every callback of the full chain at 64 samples and 48 kHz, after a second of warm-up, reporting the mean, the 99.9th percentile and the worst.
+
+The callback figures measure the code, not the operating system. The same audio plays five times through a fresh chain, so callback k does the same work in every pass, and its cost is its fastest pass. A callback that is slow because of what it computes is slow in all five, so it still counts. A callback that is slow because the thread was preempted or interrupted is slow in only one pass, so it drops out. On a shared CI runner a single interruption can take several milliseconds, which says nothing about Cirrus. The slowest single timing, interruptions included, is still printed for reference.
 
 `--check` returns exit code 1 if a budget is missed. `--margin X` multiplies the budgets, for machines slower or noisier than the reference.
 

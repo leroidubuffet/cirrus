@@ -130,30 +130,46 @@ namespace
     struct Callbacks
     {
         double meanMs = 0.0, p999Ms = 0.0, worstMs = 0.0;
+        double rawWorstMs = 0.0;  ///< slowest single timing, interruptions included
         std::size_t count = 0;
     };
 
-    /** Every callback timed at 64 samples, 48 kHz, after a second of warm-up. */
-    Callbacks callbacks (double seconds)
+    /** Every callback timed at 64 samples, 48 kHz, after a second of warm-up. The same audio
+        runs `passes` times through a fresh chain, so callback k does the same work each time;
+        its cost is its fastest pass. That drops what the operating system adds (preemption,
+        interrupts) and keeps what the code does, data-dependent slow callbacks included. */
+    Callbacks callbacks (double seconds, int passes)
     {
         constexpr int block = 64;
         constexpr double rate = 48000.0;
-        auto x = programme (rate, seconds + 1.0);
-        Subject chain;
-        makeSubject (chain, Config::full, rate, block);
-        std::vector<double> ms;
-        ms.reserve (x[0].size() / block);
+        const auto source = programme (rate, seconds + 1.0);
         const auto warm = (std::size_t) rate;
-        for (std::size_t at = 0; at + block <= x[0].size(); at += block)
+        std::vector<double> ms;
+        double rawWorst = 0.0;
+        for (int pass = 0; pass < passes; ++pass)
         {
-            float* p[2] { x[0].data() + at, x[1].data() + at };
-            const auto start = Clock::now();
-            chain.process (p, block);
-            const double t = std::chrono::duration<double, std::milli> (Clock::now() - start).count();
-            if (at >= warm)
-                ms.push_back (t);
+            auto x = source;
+            Subject chain;
+            makeSubject (chain, Config::full, rate, block);
+            std::size_t k = 0;
+            for (std::size_t at = 0; at + block <= x[0].size(); at += block)
+            {
+                float* p[2] { x[0].data() + at, x[1].data() + at };
+                const auto start = Clock::now();
+                chain.process (p, block);
+                const double t = std::chrono::duration<double, std::milli> (Clock::now() - start).count();
+                if (at < warm)
+                    continue;
+                rawWorst = std::max (rawWorst, t);
+                if (pass == 0)
+                    ms.push_back (t);
+                else
+                    ms[k] = std::min (ms[k], t);
+                ++k;
+            }
         }
         Callbacks r;
+        r.rawWorstMs = rawWorst;
         r.count = ms.size();
         double sum = 0.0;
         for (double v : ms)
@@ -186,7 +202,7 @@ int bench (const Args& args)
     for (Config c : configs)
         for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
             shares.push_back (cpuShare (c, rate, seconds));
-    const auto cb = callbacks (seconds * 3.0);
+    const auto cb = callbacks (seconds, 5);
 
     // The gate: the limiter and the default chain within their shares at 44.1 and 48 kHz,
     // and the worst callback.
@@ -203,7 +219,7 @@ int bench (const Args& args)
     const bool passed = cpuOk && callbackOk;
 
     std::ostringstream md;
-    char line[256];
+    char line[512];
     md << "### Performance gate (M1, #30)\n\n" << "Cirrus " << core::versionString() << ". Budgets: docs/performance.md";
     if (margin > 1.0)
         md << ", multiplied by " << margin << " for a shared machine";
@@ -225,9 +241,11 @@ int bench (const Args& args)
                    seconds, budget::limiterCpuPercent * margin, budget::chainCpuPercent * margin, cpuOk ? "met" : "MISSED");
     md << line;
     std::snprintf (line, sizeof (line),
-                   "\nCallbacks at 64 samples, 48 kHz, full chain (%zu timed): mean %.4f ms, 99.9th percentile %.4f ms, worst %.4f ms. "
-                   "Deadline %.3f ms; budget for the worst %.3f ms: **%s**.\n",
-                   cb.count, cb.meanMs, cb.p999Ms, cb.worstMs, budget::deadlineMs, budget::worstCallbackMs * margin, callbackOk ? "met" : "MISSED");
+                   "\nCallbacks at 64 samples, 48 kHz, full chain (%zu, each its fastest of 5 passes): mean %.4f ms, 99.9th percentile %.4f ms, "
+                   "worst %.4f ms. Deadline %.3f ms; budget for the worst %.3f ms: **%s**. "
+                   "Slowest single timing, interruptions included: %.4f ms.\n",
+                   cb.count, cb.meanMs, cb.p999Ms, cb.worstMs, budget::deadlineMs, budget::worstCallbackMs * margin, callbackOk ? "met" : "MISSED",
+                   cb.rawWorstMs);
     md << line;
 
     std::ostringstream js;
@@ -237,7 +255,7 @@ int bench (const Args& args)
         js << (i ? ", " : "") << "{\"chain\": \"" << key (shares[i].config) << "\", \"rate\": " << shares[i].rate
            << ", \"percent\": " << shares[i].percent << "}";
     js << "],\n  \"callback_ms\": {\"count\": " << cb.count << ", \"mean\": " << cb.meanMs << ", \"p999\": " << cb.p999Ms << ", \"worst\": " << cb.worstMs
-       << "}\n}\n";
+       << ", \"raw_worst\": " << cb.rawWorstMs << "}\n}\n";
 
     if (args.flag ("markdown-out"))
         writeFile (args.get ("markdown-out", ""), md.str() + "\n", true);
