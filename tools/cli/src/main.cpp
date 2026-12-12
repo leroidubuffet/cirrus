@@ -4,6 +4,7 @@
 #include "Commands.h"
 #include "Conformance.h"
 #include "DeliveryReport.h"
+#include "TruePeakGate.h"
 #include "TruePeakError.h"
 
 #include <cirrus/core/Version.h>
@@ -59,6 +60,13 @@ Usage:
       platform uses to check the decoded audio does not clip. Every figure
       says whether it is the platform's own, third-party or Cirrus's. Without
       --target, every target that fits the file. Exit code 1 if any fails.
+  cirrus-cli truepeak-gate [--rate R] [--ceiling dBTP] [--no-codecs]
+                           [--json-out F] [--markdown-out F]
+      M1 gate (#28): the stress suite (near-Nyquist sines, squares, clipped
+      and dense content) through the true-peak limiter at 44.1, 48 and
+      96 kHz. Exit code 1 if any output reads over the ceiling (default
+      -1 dBTP). Also reports each limited output's decoded true peak after
+      AAC 256 and Vorbis 320. --markdown-out appends a table.
   cirrus-cli modules
       List the modules render can run.
 
@@ -92,6 +100,8 @@ int main (int argc, char** argv)
             return conformance (args);
         if (command == "truepeak-error")
             return truePeakError (args);
+        if (command == "truepeak-gate")
+            return truePeakGate (args);
         if (command == "deliver")
             return deliveryReport (args);
         if (command == "codec")

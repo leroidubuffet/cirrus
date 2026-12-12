@@ -13,6 +13,8 @@ add_executable(cirrus_cli
     src/Json.h
     src/TruePeakError.cpp
     src/TruePeakError.h
+    src/TruePeakGate.cpp
+    src/TruePeakGate.h
     src/WavFile.cpp
     src/WavFile.h)
 set_target_properties(cirrus_cli PROPERTIES OUTPUT_NAME cirrus-cli)

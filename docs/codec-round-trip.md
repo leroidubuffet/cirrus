@@ -8,10 +8,12 @@ The code is in `codec/` (`cirrus::codec`, no JUCE). It runs offline in the CLI, 
 
 | Codec | Encoder | Rates | Bitrates | Delay removed |
 |---|---|---|---|---|
-| AAC-LC, macOS | Apple AudioToolbox | 44.1 to 96 kHz | as requested | the encoder's priming (`kAudioConverterPrimeInfo`, 2112 samples) |
+| AAC-LC, macOS | Apple AudioToolbox | 44.1 and 48 kHz; higher rates are converted first (below) | as requested | the encoder's priming (`kAudioConverterPrimeInfo`, 2112 samples) |
 | AAC-LC, Windows | Microsoft Media Foundation | 44.1 and 48 kHz | 96, 128, 160 or 192 kbps: the request is rounded down and the report says so | measured once per configuration with a calibration burst |
 | Opus | libopus 1.5.2 | any; Opus runs at 48 kHz, so other rates are resampled around it | as requested, VBR, complexity 10 | the encoder's lookahead (pre-skip, 312 samples) |
-| Vorbis | libvorbis 1.3.7 | any | as requested, managed average bitrate | none: the decoder starts at the first sample |
+| Vorbis | libvorbis 1.3.7 | 44.1 and 48 kHz; higher rates are converted first (below) | as requested, managed average bitrate | none: the decoder starts at the first sample |
+
+Streaming AAC and Vorbis run at 44.1 or 48 kHz, and the encoders refuse higher rates at streaming bitrates. Apple, for one, converts the sample rate before encoding. So a master above 48 kHz is converted to 44.1 kHz (for multiples of 44.1) or 48 kHz, encoded, decoded and converted back, all through the zero-phase resampler. The output still lines up with the input, and `Result::codecRate` says what the codec ran at.
 
 Mono and stereo are supported; Opus and AAC multichannel are not yet. The Xiph libraries are BSD-licensed release tarballs, pinned by SHA-256 against Xiph's published checksums (`cmake/Dependencies.cmake`). On Linux there is no system AAC encoder, so AAC reports itself unavailable.
 
