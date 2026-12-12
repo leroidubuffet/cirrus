@@ -179,7 +179,7 @@ void LoudnessMeter::setChannelWeight (int channel, double weight) noexcept
         channels_[(std::size_t) channel].weight = weight;
 }
 
-void LoudnessMeter::reset() noexcept
+void LoudnessMeter::reset() noexcept CIRRUS_NONBLOCKING
 {
     for (auto& c : channels_)
     {

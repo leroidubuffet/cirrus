@@ -68,7 +68,7 @@ void TranslationAnalyzer::prepare (double sampleRate, int numChannels)
     reset();
 }
 
-void TranslationAnalyzer::reset() noexcept
+void TranslationAnalyzer::reset() noexcept CIRRUS_NONBLOCKING
 {
     stereo_.reset();
     fold_.reset();
@@ -186,8 +186,7 @@ std::vector<TranslationIssue> translationIssues (const TranslationReading& t, co
         issues.push_back (std::move (i));
     }
 
-    std::stable_sort (issues.begin(), issues.end(),
-                      [] (const TranslationIssue& a, const TranslationIssue& b) { return a.severity == Severity::problem && b.severity != Severity::problem; });
+    sortBySeverity (issues);
     return issues;
 }
 } // namespace cirrus::core

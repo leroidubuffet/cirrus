@@ -3,6 +3,7 @@
 // Translation checks (issue #54): how a master survives mono playback, and whether its low end
 // and stereo width will translate. Thresholds and their reasons are in docs/translation-checks.md.
 
+#include "cirrus/core/Issue.h"
 #include "cirrus/core/LoudnessMeter.h"
 #include "cirrus/core/Realtime.h"
 
@@ -31,7 +32,7 @@ public:
 
     /** Allocates. Throws std::invalid_argument as LoudnessMeter does. */
     void prepare (double sampleRate, int numChannels);
-    void reset() noexcept;
+    void reset() noexcept CIRRUS_NONBLOCKING;
     void process (const float* const* channels, int numSamples) noexcept CIRRUS_NONBLOCKING;
     TranslationReading reading() const noexcept;
 
@@ -61,28 +62,7 @@ private:
 
 // ---- Issues: evaluated off the audio thread, from a reading ----
 
-enum class Severity
-{
-    warning,  ///< likely audible on some playback systems
-    problem   ///< something will be lost or cancel
-};
-
-/** A control that addresses an issue. Some live in modules that arrive later. */
-struct Remedy
-{
-    std::string module;   ///< "monitor", "imaging"
-    std::string control;  ///< stable id, e.g. "mono" or "mono_bass"
-    std::string label;    ///< for people, e.g. "Listen in mono"
-    bool available = true;  ///< false until the module ships (Imaging: issue #36, M2)
-};
-
-struct TranslationIssue
-{
-    std::string id;  ///< "mono_fold_down", "low_end_phase", "stereo_width"
-    Severity severity = Severity::warning;
-    std::string title, measured, threshold, explanation;
-    std::vector<Remedy> remedies;
-};
+using TranslationIssue = Issue;
 
 struct TranslationThresholds
 {

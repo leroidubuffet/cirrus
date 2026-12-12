@@ -27,13 +27,24 @@ clap_juce_extensions_plugin(TARGET Cirrus
 target_sources(Cirrus PRIVATE
     src/Parameters.cpp
     src/Parameters.h
+    src/FramePacer.h
     src/PluginProcessor.cpp
-    src/PluginEditor.cpp)
+    src/PluginEditor.cpp
+    src/Readings.h
+    src/ui/IssuesPanel.cpp
+    src/ui/IssuesPanel.h
+    src/ui/Meters.cpp
+    src/ui/Meters.h
+    src/ui/Theme.h)
 
 target_compile_definitions(Cirrus PUBLIC
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
-    JUCE_VST3_CAN_REPLACE_VST2=0)
+    JUCE_VST3_CAN_REPLACE_VST2=0
+    # GPU rendering (issue #25, docs/ui/m1-ui-spec.md). Windows draws with Direct2D, JUCE's
+    # default there. On macOS this selects JUCE's Metal layer renderer, which redraws only
+    # the regions that changed: the meters, not the whole window.
+    JUCE_COREGRAPHICS_RENDER_WITH_MULTIPLE_PAINT_CALLS=1)
 
 target_link_libraries(Cirrus
     PRIVATE

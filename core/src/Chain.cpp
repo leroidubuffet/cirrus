@@ -88,6 +88,15 @@ void Chain::reset() noexcept
     translation_.reset();
     matchDb_ = platformInDb_ = platformOutDb_ = 0.0;
     appliedGain_ = 1.0f;
+    inPeak_.fill (0.0f);
+    outPeak_.fill (0.0f);
+}
+
+void Chain::resetReadings() noexcept CIRRUS_NONBLOCKING
+{
+    inputMeter_.reset();
+    outputMeter_.reset();
+    translation_.reset();
 }
 
 void Chain::setSettings (const ChainSettings& settings) noexcept
@@ -152,6 +161,8 @@ void Chain::process (float* const* channels, int numChannels, int numSamples) no
         return;  // prepared for more channels than it was given: leave the audio alone
     // Hosts may send more than they announced: work through it in prepared-size pieces.
     float* piece[8];
+    inPeak_.fill (0.0f);
+    outPeak_.fill (0.0f);
     for (int start = 0; start < numSamples; start += spec_.maxBlockSize)
     {
         for (int c = 0; c < spec_.numChannels; ++c)
@@ -166,6 +177,13 @@ void Chain::processPiece (float* const* channels, int n) noexcept CIRRUS_NONBLOC
 
     copy (channels, dryPtr_.data(), ch, n);
     inputMeter_.process (dryPtr_.data(), n);
+    auto peakInto = [n] (const float* x, float& peak) noexcept
+    {
+        for (int i = 0; i < n; ++i)
+            peak = std::max (peak, std::abs (x[i]));
+    };
+    for (int c = 0; c < ch; ++c)
+        peakInto (channels[c], inPeak_[(std::size_t) c]);
 
     const bool wantDelta = monitor_.listen == MonitorSettings::Listen::delta;
     for (std::size_t k = 0; k < (std::size_t) numModules; ++k)
@@ -184,6 +202,8 @@ void Chain::processPiece (float* const* channels, int n) noexcept CIRRUS_NONBLOC
 
     outputMeter_.process (channels, n);
     translation_.process (channels, n);
+    for (int c = 0; c < ch; ++c)
+        peakInto (channels[c], outPeak_[(std::size_t) c]);
     dry_.process (dryPtr_.data(), dryPtr_.data(), ch, n);
     updateGains (n);
 

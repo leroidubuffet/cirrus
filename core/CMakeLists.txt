@@ -7,6 +7,7 @@ add_library(cirrus_core STATIC
     src/LoudnessMeter.cpp
     src/OversampledBlock.cpp
     src/Playback.cpp
+    src/Issue.cpp
     src/Translation.cpp
     src/TruePeakLimiter.cpp
     src/Version.cpp
@@ -18,6 +19,7 @@ add_library(cirrus_core STATIC
     include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/OversampledBlock.h
     include/cirrus/core/Playback.h
+    include/cirrus/core/Issue.h
     include/cirrus/core/Translation.h
     include/cirrus/core/TruePeakLimiter.h
     include/cirrus/core/Realtime.h

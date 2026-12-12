@@ -1,6 +1,6 @@
 # A/B, delta and platform preview
 
-Issue #24 asks for honest comparisons. A louder version almost always sounds better, so a limiter can only be judged fairly at matched loudness. The monitoring lives in `core::Chain`, set through `MonitorSettings`. The plugin's editor has five controls for it: Listen, Level, Platform, Freeze level and Mono. Mono folds whatever is heard to (L + R) / 2 on both sides, for the translation checks (`docs/translation-checks.md`).
+Issue #24 asks for honest comparisons. A louder version almost always sounds better, so a limiter can only be judged fairly at matched loudness. The monitoring lives in `core::Chain`, set through `MonitorSettings`. The plugin's editor has four controls for it: Listen, Level, Freeze level and Mono. The platform the preview plays is the destination chosen at the top of the editor (`docs/ui/m1-ui-spec.md`). Mono folds whatever is heard to (L + R) / 2 on both sides, for the translation checks (`docs/translation-checks.md`).
 
 These are deliberately not host parameters. Monitoring is not part of the sound, so it should be neither automated nor saved. Hosts and validators also expect every parameter to come back exactly from saved state.
 

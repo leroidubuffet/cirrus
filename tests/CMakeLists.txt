@@ -27,7 +27,8 @@ endif()
 
 # Delivery report and platform targets (issue #23).
 if(TARGET cirrus_delivery)
-    add_executable(cirrus_delivery_tests delivery/DeliveryTests.cpp)
+    add_executable(cirrus_delivery_tests delivery/DeliveryTests.cpp
+        delivery/LiveIssuesTests.cpp)
     target_link_libraries(cirrus_delivery_tests PRIVATE cirrus::delivery Catch2::Catch2WithMain)
     catch_discover_tests(cirrus_delivery_tests DISCOVERY_MODE PRE_TEST)
 endif()
@@ -42,6 +43,7 @@ add_test(NAME core_has_no_juce_dependency
 # ASan, UBSan, TSan and RealtimeSanitizer.
 if(TARGET Cirrus)
     add_executable(cirrus_plugin_tests
+        plugin/EditorTests.cpp
         plugin/ProcessorTests.cpp)
     # Reuse the plugin's compiled JUCE code: take its include paths and definitions
     # instead of linking the JUCE modules again, which would duplicate symbols.
