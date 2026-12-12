@@ -94,15 +94,25 @@ private:
     std::vector<double> dequeValue_;
     int dequeHead_ = 0, dequeSize_ = 0;
     long long core_ = 0;
+    int corePos_ = 0;   // core_ % ring, kept by wrapping: no division per sample (#30)
+    int audioPos_ = 0;  // n_ % audio ring
     double slow_ = 1.0, fast_ = 1.0;
     Box box1_, box2_;
 
     // Interpolating detector.
     PeakDetection detection_ = PeakDetection::samplePeak;
     int factor_ = 1, detectorDelay_ = 0, span_ = 1, centreTap_ = 0;  // span: input samples a point can depend on
-    std::vector<double> phaseTaps_;              // (factor - 1) phases * span, oldest input first
-    std::vector<std::vector<double>> window_;    // per channel, 2 * span (mirrored ring)
-    int windowPos_ = 0;
+    // The detector's points are computed a chunk at a time, before the gain path runs over
+    // them: several samples and phases at once, each point summed in the same order as a
+    // point-by-point loop, so the results are bit-identical but the work vectorizes (#30).
+    static constexpr int chunk = 256;
+    int stride_ = 1;                             // phases padded: 1 for one phase, else 8
+    std::vector<double> phaseTaps_;              // span * stride: tap k of phase j at k * stride + j
+    std::vector<std::vector<double>> tails_;     // per channel, the last span - 1 inputs, oldest first
+    std::vector<double> line_, segment_, centre_;  // scratch for one chunk
+    std::vector<unsigned char> finite_;
+    void detect (const float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
+    void processChunk (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
     long long lastNonFinite_ = -1000000000LL;
     double segmentPrevious_ = 0.0;
 

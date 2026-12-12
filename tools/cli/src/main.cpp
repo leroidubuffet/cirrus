@@ -1,5 +1,6 @@
 // cirrus-cli: run the Cirrus DSP core offline on WAV files (issue #11).
 
+#include "Bench.h"
 #include "CodecCheck.h"
 #include "Commands.h"
 #include "Conformance.h"
@@ -67,6 +68,13 @@ Usage:
       96 kHz. Exit code 1 if any output reads over the ceiling (default
       -1 dBTP). Also reports each limited output's decoded true peak after
       AAC 256 and Vorbis 320. --markdown-out appends a table.
+  cirrus-cli bench [--seconds S] [--check] [--margin X] [--json-out F]
+                   [--markdown-out F]
+      M1 gate (#30): the share of one core the delivery limiter and the
+      chain take at each rate, and the worst callback at 64 samples and
+      48 kHz. With --check, exit code 1
+      over budget (docs/performance.md); --margin X multiplies the budgets
+      for shared machines.
   cirrus-cli modules
       List the modules render can run.
 
@@ -100,6 +108,8 @@ int main (int argc, char** argv)
             return conformance (args);
         if (command == "truepeak-error")
             return truePeakError (args);
+        if (command == "bench")
+            return bench (args);
         if (command == "truepeak-gate")
             return truePeakGate (args);
         if (command == "deliver")

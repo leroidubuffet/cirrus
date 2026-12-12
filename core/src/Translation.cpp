@@ -49,8 +49,9 @@ namespace
 void TranslationAnalyzer::prepare (double sampleRate, int numChannels)
 {
     channels_ = numChannels;
-    stereo_.prepare (sampleRate, std::max (1, std::min (numChannels, 2)));
-    fold_.prepare (sampleRate, 2);
+    // Loudness only: the translation checks never read true peak (issue #30).
+    stereo_.prepare (sampleRate, std::max (1, std::min (numChannels, 2)), false);
+    fold_.prepare (sampleRate, 2, false);
     foldBuf_.assign (chunk, 0.0f);
 
     // Butterworth low-pass (RBJ cookbook), twice: a 4th-order Linkwitz-Riley at lowBandHz.

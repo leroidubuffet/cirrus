@@ -1,0 +1,249 @@
+#include "Bench.h"
+
+#include <cirrus/core/Chain.h>
+#include <cirrus/core/TruePeakLimiter.h>
+#include <cirrus/core/Version.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <fstream>
+#include <optional>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace cirrus::cli
+{
+namespace
+{
+    using Clock = std::chrono::steady_clock;
+
+    /** Music-like stress: noise with a moving envelope that peaks 6 dB over full scale, so the
+        limiter works on most of it, and a 55 Hz bass. Deterministic. */
+    std::vector<std::vector<float>> programme (double rate, double seconds)
+    {
+        const auto n = (std::size_t) (rate * seconds);
+        std::vector<std::vector<float>> x (2, std::vector<float> (n));
+        std::mt19937 rng (30);
+        std::normal_distribution<float> noise (0.0f, 1.0f);
+        for (std::size_t i = 0; i < n; ++i)
+        {
+            const double t = (double) i / rate;
+            const double env = 0.5 + 0.5 * std::sin (2.0 * 3.14159265358979 * 0.7 * t);
+            const double bass = 0.5 * std::sin (2.0 * 3.14159265358979 * 55.0 * t);
+            for (int c = 0; c < 2; ++c)
+                x[(std::size_t) c][i] = (float) ((0.6 * env + 0.1) * noise (rng) * 0.8 + bass);
+        }
+        return x;
+    }
+
+    enum class Config
+    {
+        limiter,  ///< the delivery limiter module alone, with its default settings
+        chain,    ///< the default chain: the limiter, input and output meters, translation, float output
+        full      ///< every module on: clipper, limiter, 24-bit dither with noise shaping, delta and platform monitoring
+    };
+
+    constexpr Config configs[] { Config::limiter, Config::chain, Config::full };
+
+    const char* name (Config c)
+    {
+        return c == Config::limiter ? "delivery limiter" : c == Config::chain ? "default chain" : "full chain";
+    }
+
+    const char* key (Config c) { return c == Config::limiter ? "limiter" : c == Config::chain ? "chain" : "full"; }
+
+    /** The limiter on its own, or a whole chain. */
+    struct Subject
+    {
+        std::optional<core::TruePeakLimiter> limiter;
+        std::optional<core::Chain> chain;
+
+        void process (float* const* p, int n) noexcept
+        {
+            if (limiter)
+                limiter->process (p, 2, n);
+            else
+                chain->process (p, 2, n);
+        }
+    };
+
+    void makeSubject (Subject& subject, Config c, double rate, int block)
+    {
+        if (c == Config::limiter)
+        {
+            subject.limiter.emplace();
+            subject.limiter->prepare (rate, block, 2);
+            return;
+        }
+        auto& chain = subject.chain.emplace();
+        core::ChainSettings s;
+        if (c == Config::full)
+        {
+            s.clipperOn = true;
+            s.clipper.driveDb = 3.0;
+            s.dither = { core::OutputFormat::pcm24, true };
+        }
+        chain.setSettings (s);
+        chain.prepare ({ rate, block, 2 });
+        if (c == Config::full)
+        {
+            core::MonitorSettings m;
+            m.listen = core::MonitorSettings::Listen::delta;
+            m.level = core::MonitorSettings::Level::platform;
+            chain.setMonitor (m);
+        }
+    }
+
+    struct Share
+    {
+        Config config;
+        double rate;
+        double percent;
+    };
+
+    /** Share of one core: processing time over audio time, best of three runs. */
+    Share cpuShare (Config c, double rate, double seconds)
+    {
+        constexpr int block = 512;
+        const auto source = programme (rate, seconds);
+        double best = 1e30;
+        for (int run = 0; run < 3; ++run)
+        {
+            auto x = source;
+            Subject subject;
+            makeSubject (subject, c, rate, block);
+            const auto start = Clock::now();
+            for (std::size_t at = 0; at + block <= x[0].size(); at += block)
+            {
+                float* p[2] { x[0].data() + at, x[1].data() + at };
+                subject.process (p, block);
+            }
+            best = std::min (best, std::chrono::duration<double> (Clock::now() - start).count());
+        }
+        return { c, rate, 100.0 * best / seconds };
+    }
+
+    struct Callbacks
+    {
+        double meanMs = 0.0, p999Ms = 0.0, worstMs = 0.0;
+        std::size_t count = 0;
+    };
+
+    /** Every callback timed at 64 samples, 48 kHz, after a second of warm-up. */
+    Callbacks callbacks (double seconds)
+    {
+        constexpr int block = 64;
+        constexpr double rate = 48000.0;
+        auto x = programme (rate, seconds + 1.0);
+        Subject chain;
+        makeSubject (chain, Config::full, rate, block);
+        std::vector<double> ms;
+        ms.reserve (x[0].size() / block);
+        const auto warm = (std::size_t) rate;
+        for (std::size_t at = 0; at + block <= x[0].size(); at += block)
+        {
+            float* p[2] { x[0].data() + at, x[1].data() + at };
+            const auto start = Clock::now();
+            chain.process (p, block);
+            const double t = std::chrono::duration<double, std::milli> (Clock::now() - start).count();
+            if (at >= warm)
+                ms.push_back (t);
+        }
+        Callbacks r;
+        r.count = ms.size();
+        double sum = 0.0;
+        for (double v : ms)
+            sum += v;
+        r.meanMs = sum / (double) ms.size();
+        std::sort (ms.begin(), ms.end());
+        r.p999Ms = ms[(std::size_t) (0.999 * (double) (ms.size() - 1))];
+        r.worstMs = ms.back();
+        return r;
+    }
+
+    void writeFile (const std::string& path, const std::string& text, bool append)
+    {
+        std::ofstream f (path, append ? std::ios::app : std::ios::trunc);
+        if (! f)
+            throw std::runtime_error ("cannot write " + path);
+        f << text;
+    }
+} // namespace
+
+int bench (const Args& args)
+{
+    const double seconds = args.number ("seconds", 20.0);
+    const double margin = args.number ("margin", 1.0);
+    const bool check = args.flag ("check");
+    if (seconds < 2.0 || margin < 1.0)
+        throw std::invalid_argument ("usage: bench [--seconds S >= 2] [--check] [--margin X >= 1] [--json-out f] [--markdown-out f]");
+
+    std::vector<Share> shares;
+    for (Config c : configs)
+        for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
+            shares.push_back (cpuShare (c, rate, seconds));
+    const auto cb = callbacks (seconds * 3.0);
+
+    // The gate: the limiter and the default chain within their shares at 44.1 and 48 kHz,
+    // and the worst callback.
+    bool cpuOk = true;
+    for (const auto& s : shares)
+    {
+        const double limit = s.config == Config::limiter ? budget::limiterCpuPercent
+                           : s.config == Config::chain   ? budget::chainCpuPercent
+                                                         : 0.0;
+        if (limit > 0.0 && s.rate <= 48000.0 && s.percent > limit * margin)
+            cpuOk = false;
+    }
+    const bool callbackOk = cb.worstMs <= budget::worstCallbackMs * margin;
+    const bool passed = cpuOk && callbackOk;
+
+    std::ostringstream md;
+    char line[256];
+    md << "### Performance gate (M1, #30)\n\n" << "Cirrus " << core::versionString() << ". Budgets: docs/performance.md";
+    if (margin > 1.0)
+        md << ", multiplied by " << margin << " for a shared machine";
+    md << ".\n\n| Chain | 44.1 kHz | 48 kHz | 96 kHz | 192 kHz |\n|---|---|---|---|---|\n";
+    for (Config c : configs)
+    {
+        md << "| " << name (c) << " |";
+        for (const auto& s : shares)
+            if (s.config == c)
+            {
+                std::snprintf (line, sizeof (line), " %.2f%% |", s.percent);
+                md << line;
+            }
+        md << "\n";
+    }
+    std::snprintf (line, sizeof (line),
+                   "\nShare of one core at 512-sample blocks, best of three %.0f s runs. Budgets at 44.1 and 48 kHz: "
+                   "the delivery limiter under %.2g%%, the default chain under %.2g%%: **%s**.\n",
+                   seconds, budget::limiterCpuPercent * margin, budget::chainCpuPercent * margin, cpuOk ? "met" : "MISSED");
+    md << line;
+    std::snprintf (line, sizeof (line),
+                   "\nCallbacks at 64 samples, 48 kHz, full chain (%zu timed): mean %.4f ms, 99.9th percentile %.4f ms, worst %.4f ms. "
+                   "Deadline %.3f ms; budget for the worst %.3f ms: **%s**.\n",
+                   cb.count, cb.meanMs, cb.p999Ms, cb.worstMs, budget::deadlineMs, budget::worstCallbackMs * margin, callbackOk ? "met" : "MISSED");
+    md << line;
+
+    std::ostringstream js;
+    js << "{\n  \"version\": \"" << core::versionString() << "\",\n  \"margin\": " << margin << ",\n  \"passed\": " << (passed ? "true" : "false")
+       << ",\n  \"cpu_percent\": [";
+    for (std::size_t i = 0; i < shares.size(); ++i)
+        js << (i ? ", " : "") << "{\"chain\": \"" << key (shares[i].config) << "\", \"rate\": " << shares[i].rate
+           << ", \"percent\": " << shares[i].percent << "}";
+    js << "],\n  \"callback_ms\": {\"count\": " << cb.count << ", \"mean\": " << cb.meanMs << ", \"p999\": " << cb.p999Ms << ", \"worst\": " << cb.worstMs
+       << "}\n}\n";
+
+    if (args.flag ("markdown-out"))
+        writeFile (args.get ("markdown-out", ""), md.str() + "\n", true);
+    if (args.flag ("json-out"))
+        writeFile (args.get ("json-out", ""), js.str(), false);
+    std::fputs (md.str().c_str(), stdout);
+    return ! check || passed ? exitOk : exitMismatch;
+}
+} // namespace cirrus::cli

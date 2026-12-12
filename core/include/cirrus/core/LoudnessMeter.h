@@ -66,8 +66,10 @@ public:
     static constexpr int maxChannels = 8;
 
     /** Allocates. sampleRate must be a whole multiple of 100 Hz; 1 to maxChannels channels.
-        Throws std::invalid_argument otherwise. Resets the meter and all channel weights to 1. */
-    void prepare (double sampleRate, int numChannels);
+        Throws std::invalid_argument otherwise. Resets the meter and all channel weights to 1.
+        Without measureTruePeak, the oversampled true peak is skipped and truePeak() reads the
+        sample peak: for loudness-only uses, at a fraction of the cost (issue #30). */
+    void prepare (double sampleRate, int numChannels, bool measureTruePeak = true);
 
     /** BS.1770 channel weight G_i, applied to power: 1.0 for L, R and C, 1.41 for
         surrounds, 0.0 to exclude a channel such as LFE. Takes effect immediately. */
@@ -99,12 +101,12 @@ private:
     {
         double weight = 1.0;
         double s1z1 = 0.0, s1z2 = 0.0, s2z1 = 0.0, s2z2 = 0.0;  // K-weighting filter state
-        std::vector<double> history;                            // true-peak input, mirrored
-        int historyPos = 0;
+        std::vector<double> tail;  // true-peak input: the last tapsPerPhase - 1 samples, oldest first
     };
 
     void finishHop() noexcept CIRRUS_NONBLOCKING;
     int binForEnergy (double energy) const noexcept CIRRUS_NONBLOCKING;
+    double interpolatedPeak (ChannelState& c, const float* in, int n) noexcept CIRRUS_NONBLOCKING;
     double sumLastHops (const double* ring, int count) const noexcept CIRRUS_NONBLOCKING;
 
     double sampleRate_ = 0.0;
@@ -113,7 +115,9 @@ private:
     int factor_ = 1;
     int tapsPerPhase_ = 0;
     std::array<BiquadCoefficients, 2> kw_ {};
-    std::vector<double> phaseTaps_;      // (factor_ - 1) phases of tapsPerPhase_ taps, phase 0 omitted
+    static constexpr int phaseStride = 4;  // phases padded to 4 so they advance together
+    std::vector<double> phaseTaps_;      // tap m of phase p at m * 4 + (p - 1); phase 0 omitted
+    std::vector<double> window_;         // scratch: a channel's tail, then up to a hop of input
     std::vector<ChannelState> channels_;
 
     // Current hop.
@@ -128,6 +132,9 @@ private:
     std::array<double, ringSize> peakRing_ {};
     int ringPos_ = 0;
     std::int64_t hopsCompleted_ = 0;
+    // integrated() scans the histogram, which only changes when a hop completes: cached per hop.
+    mutable std::int64_t integratedHop_ = -1;
+    mutable double integrated_ = 0.0;
 
     double momentaryEnergy_ = 0.0;
     double shortTermEnergy_ = 0.0;

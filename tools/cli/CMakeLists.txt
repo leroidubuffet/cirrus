@@ -2,6 +2,8 @@
 
 add_executable(cirrus_cli
     src/main.cpp
+    src/Bench.cpp
+    src/Bench.h
     src/CodecCheck.cpp
     src/CodecCheck.h
     src/Commands.cpp
