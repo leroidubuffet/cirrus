@@ -17,6 +17,11 @@ include(cmake/Dependencies.cmake)
 # Pure C++ DSP library. Must never depend on JUCE (ADR 0005).
 add_subdirectory(core)
 
+# Codec round trip (issue #22): AAC, Opus, Vorbis. Offline only, no JUCE.
+if(CIRRUS_BUILD_TOOLS OR CIRRUS_BUILD_PLUGIN)
+    add_subdirectory(codec)
+endif()
+
 if(CIRRUS_BUILD_PLUGIN)
     add_subdirectory(plugin)
 endif()

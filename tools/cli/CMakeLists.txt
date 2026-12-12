@@ -2,6 +2,8 @@
 
 add_executable(cirrus_cli
     src/main.cpp
+    src/CodecCheck.cpp
+    src/CodecCheck.h
     src/Commands.cpp
     src/Commands.h
     src/Conformance.cpp
@@ -17,7 +19,7 @@ set_target_properties(cirrus_cli PROPERTIES OUTPUT_NAME cirrus-cli)
 target_include_directories(cirrus_cli SYSTEM PRIVATE ${dr_wav_SOURCE_DIR})
 # The shared test signals (bit-identical to reference/cirrus_ref/signals.py).
 target_include_directories(cirrus_cli PRIVATE ${PROJECT_SOURCE_DIR}/tests/support)
-target_link_libraries(cirrus_cli PRIVATE cirrus::core)
+target_link_libraries(cirrus_cli PRIVATE cirrus::core cirrus::codec)
 
 if(MSVC)
     target_compile_options(cirrus_cli PRIVATE /W4 /fp:precise)
