@@ -1,6 +1,6 @@
 # tools
 
-Offline tools. They link `core/` directly, never JUCE (ADR 0005). The benchmark harness and the ABX listening app (issue #15) will live here too.
+Offline tools. They link `core/`, `codec/` and `delivery/` directly, never JUCE (ADR 0005). The benchmark harness and the ABX listening app (issue #15) will live here too.
 
 ## cirrus-cli
 
@@ -13,11 +13,15 @@ cirrus-cli measure master.wav                     # loudness, LRA, true peak, PL
 cirrus-cli measure master.wav --json              # the same, as JSON
 cirrus-cli compare out.wav expected.wav --tolerance-db -120
 cirrus-cli generate sine tone.wav --freq 997 --level -20 --seconds 5
+cirrus-cli codec master.wav --codec aac             # encode, decode, check decoded true peak
+cirrus-cli deliver master.wav --markdown-out report.md   # pass or fail per platform
 cirrus-cli modules                                # what render can run
 ```
 
 - **render** writes 32-bit float WAV and removes the module's latency, so output lines up with input sample for sample. `--block-size` (default 512) sets the processing block, which is useful for catching block-size bugs.
 - **measure** uses `core::LoudnessMeter` (BS.1770-5, EBU Tech 3341 and 3342). `--weights 1,1,1,0,1.41,1.41` sets per-channel weights for surround files. With `--expect golden.json` it checks its readings against a golden values file instead of printing them.
+- **codec** encodes and decodes in memory (AAC, Opus, Vorbis) and checks the decoded true peak against a ceiling; see `docs/codec-round-trip.md`.
+- **deliver** checks a master against Spotify, Apple Music and Apple Music Dolby Atmos, with every figure labelled official, third-party or Cirrus criterion, and exports Markdown and JSON; see `docs/delivery-report.md`.
 - **compare** passes if no sample differs by more than `--tolerance-db` (in dBFS; default: identical) and reports the largest and RMS differences and where the worst one is.
 - **generate** writes test signals: `program` (the 20 s signal the meter goldens use), `sine`, `noise` and `silence`.
 

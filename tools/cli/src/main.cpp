@@ -3,6 +3,7 @@
 #include "CodecCheck.h"
 #include "Commands.h"
 #include "Conformance.h"
+#include "DeliveryReport.h"
 #include "TruePeakError.h"
 
 #include <cirrus/core/Version.h>
@@ -50,6 +51,14 @@ Usage:
       --decoded and --delta write the decoded file and decoded minus input,
       both aligned to the input sample for sample. AAC uses AudioToolbox on
       macOS and Media Foundation on Windows. Default bitrate 256 kbps.
+  cirrus-cli deliver <master.wav> [--target spotify,apple-music,apple-atmos]
+                     [--weights w1,w2,...] [--no-codecs] [--json]
+                     [--json-out F] [--markdown-out F]
+      Delivery report: checks the master against each platform's published
+      limits (loudness, true peak, format) and encodes it with the codecs the
+      platform uses to check the decoded audio does not clip. Every figure
+      says whether it is the platform's own, third-party or Cirrus's. Without
+      --target, every target that fits the file. Exit code 1 if any fails.
   cirrus-cli modules
       List the modules render can run.
 
@@ -83,6 +92,8 @@ int main (int argc, char** argv)
             return conformance (args);
         if (command == "truepeak-error")
             return truePeakError (args);
+        if (command == "deliver")
+            return deliveryReport (args);
         if (command == "codec")
             return codecCheck (args);
         if (command == "modules")

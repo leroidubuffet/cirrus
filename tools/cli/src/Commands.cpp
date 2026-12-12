@@ -34,7 +34,7 @@ namespace
     const std::vector<std::string> valueOptions {
         "block-size", "weights", "tolerance-db", "rate", "seconds", "freq", "level", "channels", "seed",
         "expect", "tolerance", "ebu-dir", "json-out", "markdown-out", "format",
-        "codec", "bitrate", "ceiling", "decoded", "delta"
+        "codec", "bitrate", "ceiling", "decoded", "delta", "target"
     };
 
     double toDb (double amplitude) { return amplitude > 0.0 ? 20.0 * std::log10 (amplitude) : negInf; }
