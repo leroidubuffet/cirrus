@@ -9,6 +9,35 @@ namespace cirrus::core
 {
 namespace
 {
+    /** dot[i] = sum over j of taps[j] * x[i - j], for i in [0, n). Eight outputs at a time, each
+        summed in the same order as a one-output loop, so results are bit-identical to it; the
+        eight sums are independent, so the multiply-adds overlap and vectorize (issue #30). */
+    inline void firDots (const double* taps, int numTaps, const double* x, int n, double* dot) noexcept
+    {
+        constexpr int G = 8;
+        int i = 0;
+        for (; i + G <= n; i += G)
+        {
+            double a[G] {};
+            const double* p = x + i;
+            for (int j = 0; j < numTaps; ++j, --p)
+            {
+                const double t = taps[j];
+                for (int s = 0; s < G; ++s)
+                    a[s] += t * p[s];
+            }
+            for (int s = 0; s < G; ++s)
+                dot[i + s] = a[s];
+        }
+        for (; i < n; ++i)
+        {
+            double acc = 0.0;
+            for (int j = 0; j < numTaps; ++j)
+                acc += taps[j] * x[i - j];
+            dot[i] = acc;
+        }
+    }
+
     // Must match reference/cirrus_ref/oversampling.py.
     constexpr double passband = 0.45;  // of the base rate
     constexpr double stopband = 0.55;  // of the base rate, stage 1
@@ -219,6 +248,7 @@ void OversampledBlock::prepare (double sampleRate, int maxBlockSize, int numChan
     workA_.assign (osLength, 0.0);
     workB_.assign (osLength, 0.0);
     scratch_.assign (2 * ((std::size_t) longestHistory + osLength), 0.0);
+    dots_.assign ((std::size_t) osLength, 0.0);
 }
 
 void OversampledBlock::reset() noexcept
@@ -255,15 +285,12 @@ void OversampledBlock::upStage (int s, ChannelState& c, const double* in, int n,
     double* w = scratch_.data();
     std::copy (hist.begin(), hist.end(), w);
     std::copy (in, in + n, w + h);
-    const int taps = (int) f.evenTaps.size();
+    double* dot = dots_.data();
+    firDots (f.evenTaps.data(), (int) f.evenTaps.size(), w + h, n, dot);
     for (int i = 0; i < n; ++i)
     {
-        const double* x = w + h + i;
-        double acc = 0.0;
-        for (int j = 0; j < taps; ++j)
-            acc += f.evenTaps[(std::size_t) j] * x[-j];
-        out[2 * i] = 2.0 * acc;
-        out[2 * i + 1] = x[-f.halfDelay];
+        out[2 * i] = 2.0 * dot[i];
+        out[2 * i + 1] = w[h + i - f.halfDelay];
     }
     std::copy (w + n, w + n + h, hist.begin());
 }
@@ -299,15 +326,10 @@ void OversampledBlock::downStage (int s, ChannelState& c, const double* in, int 
         we[he + i] = in[2 * i];
         wo[ho + i] = in[2 * i + 1];
     }
-    const int taps = (int) f.evenTaps.size();
+    double* dot = dots_.data();
+    firDots (f.evenTaps.data(), (int) f.evenTaps.size(), we + he, n, dot);
     for (int i = 0; i < n; ++i)
-    {
-        const double* e = we + he + i;
-        double acc = 0.0;
-        for (int j = 0; j < taps; ++j)
-            acc += f.evenTaps[(std::size_t) j] * e[-j];
-        out[i] = acc + 0.5 * wo[i];  // wo[i] is odd sample i - k - 1
-    }
+        out[i] = dot[i] + 0.5 * wo[i];  // wo[i] is odd sample i - k - 1
     std::copy (we + n, we + n + he, histE.begin());
     std::copy (wo + n, wo + n + ho, histO.begin());
 }

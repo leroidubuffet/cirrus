@@ -102,6 +102,16 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
           "$cli" truepeak-gate --json-out truepeak-gate.json --markdown-out "$GITHUB_STEP_SUMMARY"
 
+      - name: Performance gate (M1, #30)
+        # CPU share and worst callback (docs/performance.md). Shared runners are slower and
+        # noisier than the reference machines, so the budgets get a margin of 4 here: this
+        # catches large regressions, and the reference figures come from bench on real hardware.
+        shell: bash
+        run: |
+          cli=build/tools/cli/cirrus-cli
+          if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
+          "$cli" bench --check --margin 4 --json-out bench.json --markdown-out "$GITHUB_STEP_SUMMARY"
+
       - name: Upload conformance results
         if: always()
         uses: actions/upload-artifact@v4
@@ -111,6 +121,7 @@ jobs:
             conformance-48000.json
             truepeak-error-*.json
             truepeak-gate.json
+            bench.json
           if-no-files-found: ignore
           retention-days: 90
 
@@ -272,5 +283,6 @@ jobs:
 
       - name: Run tests under the sanitizer
         # The conformance suite only re-measures the meter on long tones; it is slow under
-        # sanitizers and the unit tests already cover the same code paths.
-        run: ctest --test-dir build --output-on-failure --label-exclude conformance
+        # sanitizers and the unit tests already cover the same code paths. Timings (perf)
+        # mean nothing in a sanitized Debug build.
+        run: ctest --test-dir build --output-on-failure --label-exclude "conformance|perf"

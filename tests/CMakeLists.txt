@@ -44,6 +44,7 @@ add_test(NAME core_has_no_juce_dependency
 if(TARGET Cirrus)
     add_executable(cirrus_plugin_tests
         plugin/EditorTests.cpp
+        plugin/PerformanceTests.cpp
         plugin/ProcessorTests.cpp)
     # Reuse the plugin's compiled JUCE code: take its include paths and definitions
     # instead of linking the JUCE modules again, which would duplicate symbols.
@@ -54,6 +55,9 @@ if(TARGET Cirrus)
         $<TARGET_PROPERTY:Cirrus,COMPILE_DEFINITIONS>)
     target_link_libraries(cirrus_plugin_tests PRIVATE Cirrus cirrus::core Catch2::Catch2WithMain)
     catch_discover_tests(cirrus_plugin_tests DISCOVERY_MODE PRE_TEST)
+    # M1 gate (issue #30): load time. Hidden from the discovered tests; timings need Release.
+    add_test(NAME plugin_load_time COMMAND cirrus_plugin_tests "[perf]")
+    set_tests_properties(plugin_load_time PROPERTIES LABELS perf RUN_SERIAL TRUE)
 endif()
 
 # End-to-end tests of cirrus-cli (issue #11): the golden-file runner.
@@ -145,6 +149,11 @@ if(TARGET cirrus_cli)
                     -DCODEC=${codec} -DBITRATE=256 -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/CodecOversReported.cmake)
         set_tests_properties(codec_overs_reported_${codec} PROPERTIES FIXTURES_REQUIRED cli_program_limited)
     endforeach()
+
+    # M1 gate (issue #30): CPU and callback budgets (docs/performance.md). Timed, so labelled
+    # perf and run alone; CI runs the gate itself with a margin for shared runners.
+    add_test(NAME cli_bench COMMAND ${cli} bench --seconds 2)
+    set_tests_properties(cli_bench PROPERTIES LABELS perf RUN_SERIAL TRUE)
 
     # The checks must fail when they should.
     add_test(NAME cli_generate_noise COMMAND ${cli} generate noise ${work}/noise_48000.wav --seconds 20 --level -20)

@@ -81,14 +81,18 @@ void Limiter::prepare (double sampleRate, int numChannels, double maxLookaheadMs
         const int dHi = (c - 1) / factor_;
         span_ = detectorDelay_ + dHi + 1;
         centreTap_ = dHi;  // position of x[a] in the window, oldest first
-        phaseTaps_.assign ((std::size_t) ((factor_ - 1) * span_), 0.0);
+        // Tap-major, so all phases advance together: each phase still sums its taps oldest
+        // first, so the points are bit-identical to a phase-by-phase sum, but the phases are
+        // independent and vectorize. Unused phases are zero.
+        stride_ = factor_ == 2 ? 1 : 8;
+        phaseTaps_.assign ((std::size_t) (span_ * stride_), 0.0);
         for (int j = 1; j < factor_; ++j)
             for (int i = 0; i < span_; ++i)
             {
                 const int d = dHi - i;
                 const int k = factor_ * d + j + c;
                 if (k >= 0 && k < (int) g.size())
-                    phaseTaps_[(std::size_t) ((j - 1) * span_ + i)] = g[(std::size_t) k];
+                    phaseTaps_[(std::size_t) (i * stride_ + (j - 1))] = g[(std::size_t) k];
             }
     }
 
@@ -99,7 +103,11 @@ void Limiter::prepare (double sampleRate, int numChannels, double maxLookaheadMs
     dequeValue_.assign (ring, 1.0);
     box1_.ring.assign (ring + 1, 1.0);
     box2_.ring.assign (ring + 1, 1.0);
-    window_.assign ((std::size_t) numChannels, std::vector<double> ((std::size_t) (2 * span_), 0.0));
+    tails_.assign ((std::size_t) numChannels, std::vector<double> ((std::size_t) (span_ - 1), 0.0));
+    line_.assign ((std::size_t) (span_ - 1 + chunk), 0.0);
+    segment_.assign ((std::size_t) chunk, 0.0);
+    centre_.assign ((std::size_t) chunk, 0.0);
+    finite_.assign ((std::size_t) chunk, 1);
     audio_.assign ((std::size_t) numChannels, std::vector<float> (ring + (std::size_t) detectorDelay_, 0.0f));
 
     setSettings (settings_);
@@ -158,13 +166,13 @@ void Limiter::reset() noexcept
     std::fill (smoothed_.begin(), smoothed_.end(), 1.0);
     for (auto& a : audio_)
         std::fill (a.begin(), a.end(), 0.0f);
-    for (auto& w : window_)
-        std::fill (w.begin(), w.end(), 0.0);
-    windowPos_ = 0;
+    for (auto& t : tails_)
+        std::fill (t.begin(), t.end(), 0.0);
     segmentPrevious_ = 0.0;
     lastNonFinite_ = -1000000000LL;
     dequeHead_ = dequeSize_ = 0;
     core_ = n_ = 0;
+    corePos_ = audioPos_ = 0;
     slow_ = fast_ = 1.0;
     lastReductionDb_ = 0.0;
     rebuildGainPath();
@@ -172,26 +180,28 @@ void Limiter::reset() noexcept
 
 double Limiter::gainFor (double peak) noexcept
 {
-    const auto ring = (long long) required_.size();  // D + 1
+    const int ring = (int) required_.size();  // D + 1
+    const auto wrap = [ring] (int i) noexcept { return i >= ring ? i - ring : i; };  // for 0 <= i < 2 ring
 
     // 1. Required gain.
     const double r = ! std::isfinite (peak) ? 0.0 : peak <= ceiling_ ? 1.0 : ceiling_ / peak;
-    const auto slot = (std::size_t) (core_ % ring);
-    required_[slot] = r;
+    const int slot = corePos_;
+    required_[(std::size_t) slot] = r;
 
-    // 2. Hold: minimum of the last L + 1 required gains (monotonic deque).
-    while (dequeSize_ > 0 && dequeValue_[(std::size_t) ((dequeHead_ + dequeSize_ - 1) % ring)] >= r)
+    // 2. Hold: minimum of the last L + 1 required gains (monotonic deque). Entries leave the
+    // window before the new one enters, so the deque never holds more than L + 1 <= D + 1.
+    while (dequeSize_ > 0 && dequeIndex_[(std::size_t) dequeHead_] < core_ - lookahead_)
+    {
+        dequeHead_ = wrap (dequeHead_ + 1);
+        --dequeSize_;
+    }
+    while (dequeSize_ > 0 && dequeValue_[(std::size_t) wrap (dequeHead_ + dequeSize_ - 1)] >= r)
         --dequeSize_;
     {
-        const auto at = (std::size_t) ((dequeHead_ + dequeSize_) % ring);
+        const auto at = (std::size_t) wrap (dequeHead_ + dequeSize_);
         dequeIndex_[at] = core_;
         dequeValue_[at] = r;
         ++dequeSize_;
-    }
-    while (dequeIndex_[(std::size_t) dequeHead_] < core_ - lookahead_)
-    {
-        dequeHead_ = (int) ((dequeHead_ + 1) % ring);
-        --dequeSize_;
     }
     const double h = dequeValue_[(std::size_t) dequeHead_];
 
@@ -202,62 +212,125 @@ double Limiter::gainFor (double peak) noexcept
     fast_ = f < fast_ ? f : f + (fast_ - f) * release_;
 
     // 5. Box smoothing, then the gain delay that keeps latency at D.
-    smoothed_[slot] = box2_.push (box1_.push (slow_ * fast_));
-    const auto delayedSlot = (std::size_t) ((core_ + ring - maxLookahead_) % ring);  // core - D
-    const auto gainSlot = (std::size_t) ((core_ + ring - (maxLookahead_ - lookahead_)) % ring);
+    smoothed_[(std::size_t) slot] = box2_.push (box1_.push (slow_ * fast_));
+    const auto delayedSlot = (std::size_t) wrap (slot + 1);  // core - D, as ring = D + 1
+    const auto gainSlot = (std::size_t) wrap (slot + ring - (maxLookahead_ - lookahead_));
     ++core_;
+    corePos_ = wrap (slot + 1);
     // 6. Guarantee: never above the requirement of the sample it is applied to.
     return std::min (smoothed_[gainSlot], required_[delayedSlot]);
 }
 
+namespace
+{
+    /** peak[i] = max (peak[i], the largest |point| among `phases` phases), where phase p's point
+        for sample i is the sum over k = 0, 1, ... of taps[k * P + p] * line[i + k]. G samples at
+        a time, every point summed in that order. */
+    template <int P, int G>
+    void detectorPeaks (const double* taps, int span, int phases, const double* line, int n, double* peak) noexcept
+    {
+        int i = 0;
+        for (; i + G <= n; i += G)
+        {
+            double a[P][G] {};
+            const double* t = taps;
+            for (int k = 0; k < span; ++k, t += P)
+                for (int p = 0; p < P; ++p)
+                {
+                    const double c = t[p];
+                    for (int s = 0; s < G; ++s)
+                        a[p][s] += c * line[i + s + k];
+                }
+            for (int s = 0; s < G; ++s)
+                for (int p = 0; p < phases; ++p)
+                    peak[i + s] = std::max (peak[i + s], std::abs (a[p][s]));
+        }
+        for (; i < n; ++i)
+        {
+            double a[P] {};
+            const double* t = taps;
+            for (int k = 0; k < span; ++k, t += P)
+                for (int p = 0; p < P; ++p)
+                    a[p] += t[p] * line[i + k];
+            for (int p = 0; p < phases; ++p)
+                peak[i] = std::max (peak[i], std::abs (a[p]));
+        }
+    }
+} // namespace
+
+void Limiter::detect (const float* const* channels, int nch, int n) noexcept
+{
+    // Each sample's window, oldest first, is line[i .. i + span): the tail, then the chunk.
+    std::fill (segment_.begin(), segment_.begin() + n, 0.0);
+    std::fill (centre_.begin(), centre_.begin() + n, 0.0);
+    std::fill (finite_.begin(), finite_.begin() + n, (unsigned char) 1);
+    const int phases = factor_ - 1;
+    double* line = line_.data();
+    for (int ch = 0; ch < nch; ++ch)
+    {
+        auto& tail = tails_[(std::size_t) ch];
+        std::copy (tail.begin(), tail.end(), line);
+        for (int i = 0; i < n; ++i)
+        {
+            const float v = channels[ch][i];
+            const bool ok = std::isfinite (v);
+            finite_[(std::size_t) i] &= (unsigned char) ok;
+            line[span_ - 1 + i] = ok ? (double) v : 0.0;
+        }
+        for (int i = 0; i < n; ++i)
+            centre_[(std::size_t) i] = std::max (centre_[(std::size_t) i], std::abs (line[i + centreTap_]));
+        if (stride_ == 1)
+            detectorPeaks<1, 8> (phaseTaps_.data(), span_, phases, line, n, segment_.data());
+        else
+            detectorPeaks<8, 4> (phaseTaps_.data(), span_, phases, line, n, segment_.data());
+        std::copy (line + n, line + n + (span_ - 1), tail.begin());
+    }
+}
+
 void Limiter::process (float* const* channels, int numChannels, int numSamples) noexcept
 {
+    lastReductionDb_ = 0.0;
+    float* piece[64];
     const int nch = std::min (numChannels, numChannels_);
+    for (int start = 0; start < numSamples; start += chunk)
+    {
+        for (int ch = 0; ch < nch; ++ch)
+            piece[ch] = channels[ch] + start;
+        processChunk (piece, nch, std::min (chunk, numSamples - start));
+    }
+}
+
+void Limiter::processChunk (float* const* channels, int nch, int numSamples) noexcept
+{
     const bool interpolating = detection_ != PeakDetection::samplePeak;
-    const long long audioRing = audio_.empty() ? 1LL : (long long) audio_[0].size();  // D + delay + 1
-    const int phases = factor_ - 1;
+    const int audioRing = audio_.empty() ? 1 : (int) audio_[0].size();  // D + delay + 1
     double deepest = 1.0;
+    if (interpolating)
+        detect (channels, nch, numSamples);
 
     for (int i = 0; i < numSamples; ++i)
     {
-        const auto audioSlot = (std::size_t) (n_ % audioRing);
+        const auto audioSlot = (std::size_t) audioPos_;
         double peak = 0.0;
         bool finite = true;
         for (int ch = 0; ch < nch; ++ch)
         {
             const float v = channels[ch][i];
             audio_[(std::size_t) ch][audioSlot] = v;
-            const bool ok = std::isfinite (v);
-            finite = finite && ok;
             if (interpolating)
-            {
-                auto& w = window_[(std::size_t) ch];
-                w[(std::size_t) windowPos_] = w[(std::size_t) (windowPos_ + span_)] = ok ? (double) v : 0.0;
-            }
-            else
-                peak = std::max (peak, (double) std::abs (v));
+                continue;
+            finite = finite && std::isfinite (v);
+            peak = std::max (peak, (double) std::abs (v));
         }
+        if (interpolating)
+            finite = finite_[(std::size_t) i] != 0;
         if (! finite)
             lastNonFinite_ = n_;
 
         if (interpolating)
         {
-            windowPos_ = (windowPos_ + 1) % span_;
             // Points between a and a + 1, where a = n - delay.
-            double segment = 0.0, centre = 0.0;
-            for (int ch = 0; ch < nch; ++ch)
-            {
-                const double* w = window_[(std::size_t) ch].data() + windowPos_;  // oldest first
-                centre = std::max (centre, std::abs (w[centreTap_]));
-                for (int j = 0; j < phases; ++j)
-                {
-                    const double* taps = phaseTaps_.data() + (std::size_t) (j * span_);
-                    double v = 0.0;
-                    for (int k = 0; k < span_; ++k)
-                        v += taps[k] * w[k];
-                    segment = std::max (segment, std::abs (v));
-                }
-            }
+            const double segment = segment_[(std::size_t) i];
             const double previous = segmentPrevious_;
             segmentPrevious_ = segment;
             if (n_ < detectorDelay_)
@@ -265,9 +338,10 @@ void Limiter::process (float* const* channels, int numChannels, int numSamples) 
                 for (int ch = 0; ch < nch; ++ch)
                     channels[ch][i] = 0.0f;
                 ++n_;
+                audioPos_ = audioPos_ + 1 == audioRing ? 0 : audioPos_ + 1;
                 continue;
             }
-            peak = std::max ({ centre, segment, previous });
+            peak = std::max ({ centre_[(std::size_t) i], segment, previous });
             if (n_ - lastNonFinite_ <= span_)
                 peak = std::numeric_limits<double>::infinity();
         }
@@ -277,14 +351,16 @@ void Limiter::process (float* const* channels, int numChannels, int numSamples) 
         const double g = gainFor (peak);
         deepest = std::min (deepest, g);
 
-        const auto delayedSlot = (std::size_t) (((n_ - detectorDelay_ - maxLookahead_) % audioRing + audioRing) % audioRing);
+        // n - delay - D, as the ring is D + delay + 1 long.
+        const auto delayedSlot = (std::size_t) (audioPos_ + 1 == audioRing ? 0 : audioPos_ + 1);
         for (int ch = 0; ch < nch; ++ch)
         {
             const float delayed = audio_[(std::size_t) ch][delayedSlot];
             channels[ch][i] = std::isfinite (delayed) ? (float) (delayed * g) : 0.0f;
         }
         ++n_;
+        audioPos_ = (int) delayedSlot;
     }
-    lastReductionDb_ = deepest > 0.0 ? 20.0 * std::log10 (deepest) : -200.0;
+    lastReductionDb_ = std::min (lastReductionDb_, deepest > 0.0 ? 20.0 * std::log10 (deepest) : -200.0);
 }
 } // namespace cirrus::core

@@ -118,5 +118,6 @@ private:
     std::vector<std::vector<float>> osBuffers_;
     std::vector<float*> osPointers_;
     std::vector<double> workA_, workB_, scratch_;  // stage buffers, maxBlockSize * factor long
+    std::vector<double> dots_;                     // one stage's FIR sums, osLength long
 };
 } // namespace cirrus::core

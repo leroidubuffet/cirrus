@@ -134,7 +134,7 @@ TruePeakMethod truePeakMethod (double sampleRate) noexcept
     return m;
 }
 
-void LoudnessMeter::prepare (double sampleRate, int numChannels)
+void LoudnessMeter::prepare (double sampleRate, int numChannels, bool measureTruePeak)
 {
     const auto hop = (long long) std::llround (sampleRate / hopsPerSecond);
     if (! (sampleRate > 0.0) || double (hop) * hopsPerSecond != sampleRate)
@@ -148,20 +148,23 @@ void LoudnessMeter::prepare (double sampleRate, int numChannels)
     kw_ = kWeightingCoefficients (sampleRate);
 
     // Phase p uses taps p, p + factor, ...; phase 0 is the input itself and is not computed.
-    factor_ = truePeakOversampling (sampleRate);
+    // Tap-major: each phase sums its taps in the same order as a phase-by-phase loop, so the
+    // readings are bit-identical, but the phases are independent and vectorize.
+    factor_ = measureTruePeak ? truePeakOversampling (sampleRate) : 1;
     tapsPerPhase_ = factor_ > 1 ? tapsPerPhase : 0;
-    phaseTaps_.assign ((std::size_t) ((factor_ - 1) * tapsPerPhase_), 0.0);
+    phaseTaps_.assign ((std::size_t) (phaseStride * tapsPerPhase_), 0.0);
     if (factor_ > 1)
     {
         const auto kernel = truePeakKernel (factor_);
         for (int p = 1; p < factor_; ++p)
             for (int m = 0; m < tapsPerPhase; ++m)
-                phaseTaps_[(std::size_t) ((p - 1) * tapsPerPhase + m)] = kernel[(std::size_t) (p + factor_ * m)];
+                phaseTaps_[(std::size_t) (m * phaseStride + (p - 1))] = kernel[(std::size_t) (p + factor_ * m)];
     }
 
     channels_.assign ((std::size_t) numChannels, ChannelState {});
     for (auto& c : channels_)
-        c.history.assign ((std::size_t) (2 * tapsPerPhase_), 0.0);
+        c.tail.assign ((std::size_t) std::max (0, tapsPerPhase_ - 1), 0.0);
+    window_.assign ((std::size_t) (std::max (0, tapsPerPhase_ - 1) + hopLength_), 0.0);
 
     binEdgeEnergy_.resize (numBins + 1);
     for (int i = 0; i <= numBins; ++i)
@@ -184,8 +187,7 @@ void LoudnessMeter::reset() noexcept CIRRUS_NONBLOCKING
     for (auto& c : channels_)
     {
         c.s1z1 = c.s1z2 = c.s2z1 = c.s2z2 = 0.0;
-        std::fill (c.history.begin(), c.history.end(), 0.0);
-        c.historyPos = 0;
+        std::fill (c.tail.begin(), c.tail.end(), 0.0);
     }
     hopPos_ = 0;
     hopEnergy_ = hopTruePeak_ = hopSamplePeak_ = 0.0;
@@ -193,6 +195,7 @@ void LoudnessMeter::reset() noexcept CIRRUS_NONBLOCKING
     peakRing_.fill (0.0);
     ringPos_ = 0;
     hopsCompleted_ = 0;
+    integratedHop_ = -1;
     momentaryEnergy_ = shortTermEnergy_ = shortTermPeak_ = 0.0;
     truePeak_ = samplePeak_ = 0.0;
     std::fill (blockCount_.begin(), blockCount_.end(), 0);
@@ -200,6 +203,47 @@ void LoudnessMeter::reset() noexcept CIRRUS_NONBLOCKING
     std::fill (shortTermCount_.begin(), shortTermCount_.end(), 0);
     blockEnergySum_ = shortTermEnergySum_ = 0.0;
     blockCountSum_ = shortTermCountSum_ = 0;
+}
+
+double LoudnessMeter::interpolatedPeak (ChannelState& c, const float* in, int n) noexcept CIRRUS_NONBLOCKING
+{
+    // The window is the tail, oldest first, then the new input: x[i - m] is w[T - 1 + i - m].
+    // Each point sums its taps m = 0, 1, ... as a one-point loop does, so readings are
+    // bit-identical to it; four samples and their phases run at once, independently.
+    const int T = tapsPerPhase_;
+    double* w = window_.data();
+    std::copy (c.tail.begin(), c.tail.end(), w);
+    for (int i = 0; i < n; ++i)
+        w[T - 1 + i] = in[i];
+    const int phases = factor_ - 1;
+    double peak = 0.0;
+    int i = 0;
+    for (; i + 4 <= n; i += 4)
+    {
+        double a[4][phaseStride] {};
+        const double* x = w + T - 1 + i;
+        const double* t = phaseTaps_.data();
+        for (int m = 0; m < T; ++m, t += phaseStride)
+            for (int s = 0; s < 4; ++s)
+                for (int p = 0; p < phaseStride; ++p)
+                    a[s][p] += t[p] * x[s - m];
+        for (int s = 0; s < 4; ++s)
+            for (int p = 0; p < phases; ++p)
+                peak = std::max (peak, std::abs (a[s][p]));
+    }
+    for (; i < n; ++i)
+    {
+        double a[phaseStride] {};
+        const double* x = w + T - 1 + i;
+        const double* t = phaseTaps_.data();
+        for (int m = 0; m < T; ++m, t += phaseStride)
+            for (int p = 0; p < phaseStride; ++p)
+                a[p] += t[p] * x[-m];
+        for (int p = 0; p < phases; ++p)
+            peak = std::max (peak, std::abs (a[p]));
+    }
+    std::copy (w + n, w + n + (T - 1), c.tail.begin());
+    return peak;
 }
 
 void LoudnessMeter::process (const float* const* channels, int numSamples) noexcept CIRRUS_NONBLOCKING
@@ -214,37 +258,17 @@ void LoudnessMeter::process (const float* const* channels, int numSamples) noexc
             auto& c = channels_[(std::size_t) ch];
             const float* in = channels[ch] + done;
             double energy = 0.0, truePeak = hopTruePeak_, samplePeak = hopSamplePeak_;
-            double* history = c.history.data();
-            const double* taps = phaseTaps_.data();
-
             for (int i = 0; i < n; ++i)
             {
                 const double x = in[i];
                 const double y = biquad (kw_[1], biquad (kw_[0], x, c.s1z1, c.s1z2), c.s2z1, c.s2z2);
                 energy += y * y;
-
                 const double ax = x < 0.0 ? -x : x;
                 samplePeak = ax > samplePeak ? ax : samplePeak;
-                truePeak = ax > truePeak ? ax : truePeak;
-
-                if (tapsPerPhase_ > 0)
-                {
-                    // Mirrored history: history[pos .. pos + taps) is x[n], x[n-1], ... newest first.
-                    c.historyPos = (c.historyPos == 0 ? tapsPerPhase_ : c.historyPos) - 1;
-                    history[c.historyPos] = x;
-                    history[c.historyPos + tapsPerPhase_] = x;
-                    const double* h = history + c.historyPos;
-                    for (int p = 0; p < factor_ - 1; ++p)
-                    {
-                        const double* t = taps + p * tapsPerPhase_;
-                        double acc = 0.0;
-                        for (int m = 0; m < tapsPerPhase_; ++m)
-                            acc += t[m] * h[m];
-                        const double a = acc < 0.0 ? -acc : acc;
-                        truePeak = a > truePeak ? a : truePeak;
-                    }
-                }
             }
+            truePeak = samplePeak > truePeak ? samplePeak : truePeak;
+            if (tapsPerPhase_ > 0)
+                truePeak = std::max (truePeak, interpolatedPeak (c, in, n));
 
             hopEnergy_ += c.weight * energy;
             hopTruePeak_ = truePeak;
@@ -341,6 +365,9 @@ double LoudnessMeter::integrated() const noexcept
 {
     if (blockCountSum_ == 0)
         return negInf;
+    if (integratedHop_ == hopsCompleted_)
+        return integrated_;
+    integratedHop_ = hopsCompleted_;
 
     const double gate = energyToLufs (blockEnergySum_ / double (blockCountSum_)) + relativeGateLu;
     double energy = 0.0;
@@ -351,7 +378,8 @@ double LoudnessMeter::integrated() const noexcept
             energy += blockEnergy_[(std::size_t) i];
             count += blockCount_[(std::size_t) i];
         }
-    return count > 0 ? energyToLufs (energy / double (count)) : negInf;
+    integrated_ = count > 0 ? energyToLufs (energy / double (count)) : negInf;
+    return integrated_;
 }
 
 double LoudnessMeter::loudnessRange() const noexcept
