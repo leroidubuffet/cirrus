@@ -54,7 +54,7 @@ void Chain::prepare (const ProcessSpec& spec)
         deltaOut_[k].prepare (ch, after);
     }
     dry_.prepare (ch, latency_);
-    hostBypass_.prepare (ch, latency_);
+    fadeStep_ = (float) (1.0 / std::max (1.0, switchFadeSeconds * spec.sampleRate));
 
     inputMeter_.prepare (spec.sampleRate, ch);
     outputMeter_.prepare (spec.sampleRate, ch);
@@ -64,6 +64,7 @@ void Chain::prepare (const ProcessSpec& spec)
     allocate (moduleIn_, moduleInPtr_, ch, spec.maxBlockSize);
     allocate (delta_, deltaPtr_, ch, spec.maxBlockSize);
     allocate (deltaTmp_, deltaTmpPtr_, ch, spec.maxBlockSize);
+    allocate (bypassed_, bypassedPtr_, ch, spec.maxBlockSize);
 
     setSettings (settings_);
     reset();
@@ -82,7 +83,7 @@ void Chain::reset() noexcept
         deltaOut_[k].reset();
     }
     dry_.reset();
-    hostBypass_.reset();
+    syncSwitches();
     inputMeter_.reset();
     outputMeter_.reset();
     translation_.reset();
@@ -112,27 +113,79 @@ void Chain::setMonitor (const MonitorSettings& monitor) noexcept
     monitor_ = monitor;
 }
 
+bool Chain::moduleOn (Module m) const noexcept
+{
+    return m == Module::clipper ? settings_.clipperOn : m == Module::limiter ? settings_.limiterOn : true;
+}
+
+void Chain::restartModule (Module m) noexcept
+{
+    if (m == Module::clipper)
+    {
+        clipperBlock_.reset();
+        clipper_.reset();
+    }
+    else if (m == Module::limiter)
+    {
+        limiter_.reset();
+    }
+}
+
+void Chain::syncSwitches() noexcept
+{
+    // After prepare or reset: every module settled where its setting says, nothing in flight.
+    for (std::size_t k = 0; k < (std::size_t) numModules; ++k)
+    {
+        const bool on = moduleOn ((Module) k);
+        switches_[k] = { on, 0, on ? 1.0f : 0.0f };
+    }
+}
+
 void Chain::runModule (Module m, float* const* io, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING
 {
-    const auto k = (std::size_t) m;
-    switch (m)
+    if (m == Module::dither)
     {
-        case Module::clipper:
-            if (settings_.clipperOn)
-                clipperBlock_.process (io, numSamples, [this] (float* const* os, int c, int n) { clipper_.process (os, c, n); });
-            else
-                bypass_[k].process (io, io, numChannels, numSamples);
-            break;
-        case Module::limiter:
-            if (settings_.limiterOn)
-                limiter_.process (io, numChannels, numSamples);
-            else
-                bypass_[k].process (io, io, numChannels, numSamples);
-            break;
-        case Module::dither:
-            dither_.process (io, numChannels, numSamples);  // does nothing for float output
-            break;
+        dither_.process (io, numChannels, numSamples);  // does nothing for float output
+        return;
     }
+    const auto k = (std::size_t) m;
+    auto& s = switches_[k];
+    const bool on = moduleOn (m);
+
+    // The delay that stands in for the module always runs, so it holds the audio in flight.
+    bypass_[k].process (io, bypassedPtr_.data(), numChannels, numSamples);
+    if (on && ! s.running)
+    {
+        // Restart: the module's state is stale. Its output is valid once everything it
+        // depends on came in after the restart: twice its latency covers its filters.
+        restartModule (m);
+        s.running = true;
+        s.warm = 2 * moduleLatency_[k];
+    }
+    if (! s.running)
+    {
+        copy (bypassedPtr_.data(), io, numChannels, numSamples);
+        return;
+    }
+
+    if (m == Module::clipper)
+        clipperBlock_.process (io, numSamples, [this] (float* const* os, int c, int n) { clipper_.process (os, c, n); });
+    else
+        limiter_.process (io, numChannels, numSamples);
+    if (on && s.warm == 0 && s.mix >= 1.0f)
+        return;  // settled on: the module's output exactly
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        if (s.warm > 0)
+            --s.warm;
+        else
+            s.mix = on ? std::min (1.0f, s.mix + fadeStep_) : std::max (0.0f, s.mix - fadeStep_);
+        for (int c = 0; c < numChannels; ++c)
+            io[c][i] = bypassedPtr_[(std::size_t) c][(std::size_t) i] + s.mix * (io[c][i] - bypassedPtr_[(std::size_t) c][(std::size_t) i]);
+    }
+    if (! on && s.mix <= 0.0f)
+        s.running = false;  // faded out: the delay line alone from the next block
 }
 
 void Chain::updateGains (int numSamples) noexcept CIRRUS_NONBLOCKING
@@ -251,9 +304,14 @@ void Chain::processPiece (float* const* channels, int n) noexcept CIRRUS_NONBLOC
 
 void Chain::processBypassed (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING
 {
-    if (numChannels < spec_.numChannels)
-        return;
-    hostBypass_.process (channels, channels, spec_.numChannels, numSamples);  // the delay line takes any length
+    // Run the whole chain, so its state stays current, and hear the input delayed by the
+    // latency: the A path of the monitor, at unity, in stereo.
+    const auto saved = monitor_;
+    monitor_.listen = MonitorSettings::Listen::input;
+    monitor_.level = MonitorSettings::Level::off;
+    monitor_.mono = false;
+    process (channels, numChannels, numSamples);
+    monitor_ = saved;
 }
 
 } // namespace cirrus::core
