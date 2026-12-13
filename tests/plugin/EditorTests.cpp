@@ -225,3 +225,24 @@ TEST_CASE ("The Issues panel shows what the processor measured", "[plugin][ui]")
         png.writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds(), true, 2.0f), out);
     }
 }
+
+TEST_CASE ("The true-peak info panel shows the meter's method and error", "[plugin][ui][truepeak]")
+{
+    // Issue #50: the same description as the delivery report, at the session's rate.
+    juce::ScopedJuceInitialiser_GUI gui;
+    CirrusProcessor processor;
+    processor.setPlayConfigDetails (2, 2, 44100.0, 512);
+    processor.prepareToPlay (44100.0, 512);
+    CirrusEditor editor (processor);
+
+    CHECK_FALSE (editor.truePeakMethodVisible());
+    editor.showTruePeakMethod (true);
+    REQUIRE (editor.truePeakMethodVisible());
+    const auto& body = editor.truePeakInfo().body();
+    CHECK (body.toStdString() == core::describe (core::truePeakMethod (44100.0)));
+    CHECK (body.contains ("19.8 kHz"));
+    CHECK (body.contains ("0.56 dB low"));
+
+    editor.showTruePeakMethod (false);
+    CHECK_FALSE (editor.truePeakMethodVisible());
+}

@@ -2,6 +2,7 @@
 
 #include "FramePacer.h"
 #include "Readings.h"
+#include "ui/InfoPanel.h"
 #include "ui/IssuesPanel.h"
 #include "ui/Meters.h"
 #include "ui/Theme.h"
@@ -41,6 +42,10 @@ public:
     void refreshIssues();
     const ui::IssuesPanel& issuesPanel() const noexcept { return issues_; }
     bool destinationPickerVisible() const noexcept;
+    /** The true-peak info panel (issue #50): how the meter works and how far it can be off. */
+    void showTruePeakMethod (bool show);
+    bool truePeakMethodVisible() const noexcept { return truePeakInfo_.isVisible(); }
+    const ui::InfoPanel& truePeakInfo() const noexcept { return truePeakInfo_; }
     void chooseDestination (int index);
     int framesDrawn() const noexcept { return framesDrawn_; }
 
@@ -50,6 +55,7 @@ private:
     void pushMonitoring();
     void addControl (const std::string& id, juce::Component&);
     void syncDestination();
+    void layoutTruePeakInfo();
 
     CirrusProcessor& processor_;
     ui::LookAndFeel lookAndFeel_;
@@ -65,6 +71,8 @@ private:
     ui::ReductionMeter reduction_;
     ui::Readouts readouts_;
     ui::IssuesPanel issues_;
+    juce::TextButton truePeakInfoButton_ { "i" };
+    ui::InfoPanel truePeakInfo_;
     Readings last_;
 
     // Controls

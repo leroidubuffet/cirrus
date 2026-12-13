@@ -21,7 +21,7 @@ The window is 1000 × 660 px.
 | Area | Contents |
 |---|---|
 | **Top bar** | The Cirrus name and version. **Destination** (Spotify, Apple Music), always visible and changeable. **Reset meters**. |
-| **Meters**, left | Input and output peak bars (L, R) in dBFS, with a falling bar and a held peak. The output bar marks the destination's true-peak limit. Limiter gain reduction. Below them, as numbers: short-term and integrated loudness, true peak, and the input's integrated loudness and true peak. |
+| **Meters**, left | Input and output peak bars (L, R) in dBFS, with a falling bar and a held peak. The output bar marks the destination's true-peak limit. Limiter gain reduction. Below them, as numbers: short-term and integrated loudness, true peak, and the input's integrated loudness and true peak. An **i** button next to the true peak opens a panel on how it is measured and how far it can be off (issue #50, [true-peak.md](../true-peak.md)). |
 | **Issues**, right | Plain-language issues, worst first. |
 | **Controls**, bottom | Four sections. **Limiter:** on, ceiling, release, lookahead, adaptive. **Clipper:** on, drive, ceiling, knee. **Output:** format, noise shaping. **Monitor:** listen, level, freeze level, mono. |
 

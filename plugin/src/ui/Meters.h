@@ -45,6 +45,7 @@ private:
 class Readouts final : public juce::Component
 {
 public:
+    Readouts();  // dashes until the first readings, so the rows and their labels show at once
     void update (const Readings&);
     void paint (juce::Graphics&) override;
 

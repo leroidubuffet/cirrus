@@ -203,6 +203,23 @@ TEST_CASE ("Reports export to JSON and Markdown", "[delivery]")
     CHECK (toText (r).find ("Spotify: FAIL") != std::string::npos);
 }
 
+TEST_CASE ("Reports say how the true peak was measured", "[delivery][truepeak]")
+{
+    // Issue #50: the method and its published error travel with every report.
+    const auto r = analyse (sine (-1.5), { findTarget ("spotify") }, noCodecs());
+    CHECK (r.truePeakMethod.oversampling == 4);
+    CHECK (r.truePeakMethod.maxUnderReadDb == cirrus::core::truePeakMethod (48000.0).maxUnderReadDb);
+
+    const auto json = toJson (r);
+    CHECK (json.find ("\"true_peak_method\": {\"standard\": \"ITU-R BS.1770-5 Annex 2\", \"oversampling\": 4") != std::string::npos);
+    CHECK (json.find ("\"max_under_read_db\": 0.48") != std::string::npos);
+    CHECK (json.find ("\"max_over_read_db\": 0.01") != std::string::npos);
+    CHECK (std::count (json.begin(), json.end(), '{') == std::count (json.begin(), json.end(), '}'));
+
+    CHECK (toMarkdown (r).find ("_True peak after ITU-R BS.1770-5 Annex 2, oversampled 4x.") != std::string::npos);
+    CHECK (toText (r).find ("True peak: 4x oversampled (BS.1770-5); can read up to 0.48 dB low up to 20.0 kHz") != std::string::npos);
+}
+
 TEST_CASE ("The report includes translation checks without failing any platform", "[delivery]")
 {
     // Out-of-phase sides: a translation problem, but every platform limit is met.
