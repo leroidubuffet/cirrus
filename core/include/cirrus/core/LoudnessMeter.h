@@ -4,6 +4,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace cirrus::core
@@ -40,9 +41,16 @@ struct TruePeakMethod
         the ideal 4x interpolator's limit, 20 log10 cos(pi f / 4 fs), plus 0.01 dB for
         the real filter. cirrus-cli truepeak-error --check measures it and CI enforces it. */
     double maxUnderReadDb = 0.0;
+    /** Largest over-read within bandHz, in dB: the meter does not report peaks that are not
+        there. Measured at most 0.001 dB; CI enforces this bound. */
+    double maxOverReadDb = 0.01;
 };
 
 TruePeakMethod truePeakMethod (double sampleRate) noexcept;
+
+/** The method in a few sentences, for people: the UI info panel and the delivery report
+    (issue #50). Allocates. */
+std::string describe (const TruePeakMethod&);
 
 /** Loudness and true-peak meter after ITU-R BS.1770-5 and EBU Tech 3341 and 3342.
 

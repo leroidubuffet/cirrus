@@ -2,6 +2,7 @@
 #include "Parameters.h"
 #include "PluginProcessor.h"
 
+#include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/Version.h>
 #include <cirrus/delivery/LiveIssues.h>
 
@@ -91,6 +92,14 @@ CirrusEditor::CirrusEditor (CirrusProcessor& p)
         addAndMakeVisible (c);
     issues_.onFix = [this] (const core::Remedy& r) { applyRemedy (r); };
 
+    // How the true peak is measured (issue #50): a glass box shows its own meter's method.
+    truePeakInfoButton_.setTooltip ("How true peak is measured, and how far it can be off");
+    truePeakInfoButton_.setTitle ("True-peak method");
+    truePeakInfoButton_.onClick = [this] { showTruePeakMethod (! truePeakInfo_.isVisible()); };
+    addAndMakeVisible (truePeakInfoButton_);
+    truePeakInfo_.onClose = [this] { showTruePeakMethod (false); };
+    addChildComponent (truePeakInfo_);
+
     // Chain controls, attached to the host parameters.
     auto slider = [this, &apvts] (juce::Slider& s, const char* id, const char* label, const std::string& control)
     {
@@ -169,6 +178,32 @@ juce::Component* CirrusEditor::controlFor (const std::string& module, const std:
 bool CirrusEditor::destinationPickerVisible() const noexcept
 {
     return picker_->isVisible();
+}
+
+void CirrusEditor::layoutTruePeakInfo()
+{
+    // Over the top of the Issues panel, as tall as its text.
+    const auto area = issuesArea_.reduced (12);
+    truePeakInfo_.setBounds (area.withHeight (std::min (area.getHeight(), truePeakInfo_.preferredHeight (area.getWidth()))));
+}
+
+void CirrusEditor::showTruePeakMethod (bool show)
+{
+    if (show)
+    {
+        // The figures depend on the rate; before the host prepares, describe 48 kHz.
+        const double rate = processor_.getSampleRate() > 0.0 ? processor_.getSampleRate() : 48000.0;
+        truePeakInfo_.setContent ("How true peak is measured", core::describe (core::truePeakMethod (rate)));
+    }
+    layoutTruePeakInfo();
+    truePeakInfo_.setVisible (show);
+    truePeakInfoButton_.setToggleState (show, juce::dontSendNotification);
+    if (show)
+    {
+        truePeakInfo_.toFront (true);
+        if (picker_->isVisible())
+            picker_->toFront (false);
+    }
 }
 
 void CirrusEditor::pushMonitoring()
@@ -340,6 +375,9 @@ void CirrusEditor::resized()
     auto bars = m.removeFromTop (m.getHeight() - 5 * 22 - 18);
     m.removeFromTop (10);
     readouts_.setBounds (m);
+    // The info button sits on the output true-peak row (the third), after its label.
+    truePeakInfoButton_.setBounds (m.getX() + 62, m.getY() + 2 * 22 + 2, 18, 18);
+    layoutTruePeakInfo();
     const int barWidth = (bars.getWidth() - 2 * 20) * 2 / 5;
     inMeter_.setBounds (bars.removeFromLeft (barWidth));
     bars.removeFromLeft (20);

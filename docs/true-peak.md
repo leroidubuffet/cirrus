@@ -64,3 +64,10 @@ cirrus-cli truepeak-error --rate 48000 --json-out truepeak-error-48000.json
 ```
 
 CTest runs `--check` at 44.1, 48 and 96 kHz. In CI, each build job also writes the result to the run summary and uploads the JSON with the conformance results (`conformance-<runner>` artifacts).
+
+## Where Cirrus shows it
+
+The method and the published figures appear in two places besides this page. Both use the same words, written by `core::describe (core::truePeakMethod (rate))`, at the session's or the file's sample rate.
+
+- **The plugin:** the **i** button next to the output true peak opens a panel titled "How true peak is measured".
+- **The delivery report:** the Markdown and text exports state the method under the measurements. The JSON export carries it field by field under `true_peak_method` (see [delivery-report.md](delivery-report.md)).

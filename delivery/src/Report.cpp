@@ -215,6 +215,7 @@ Report analyse (const Master& m, const std::vector<const Target*>& targets, cons
     r.isFloat = m.isFloat;
     r.seconds = (double) m.channels.front().size() / m.sampleRate;
     r.measured = measure (m.channels, m.sampleRate, m.channelWeights);
+    r.truePeakMethod = core::truePeakMethod (m.sampleRate);
     const auto& x = r.measured;
 
     if (m.channels.size() == 2)
@@ -362,6 +363,12 @@ std::string toJson (const Report& r)
       << ", \"true_peak_dbtp\": " << jsonNumber (r.measured.truePeakDbtp)
       << ", \"sample_peak_dbfs\": " << jsonNumber (r.measured.samplePeakDbfs)
       << ", \"loudness_range_lu\": " << jsonNumber (r.measured.loudnessRangeLu) << "},\n";
+    const auto& tp = r.truePeakMethod;
+    o << "  \"true_peak_method\": {\"standard\": \"ITU-R BS.1770-5 Annex 2\", \"oversampling\": " << tp.oversampling
+      << ", \"filter\": \"kaiser-windowed sinc\", \"kaiser_beta\": " << jsonNumber (tp.kaiserBeta) << ", \"kernel_length\": " << tp.kernelLength
+      << ", \"taps_per_phase\": " << tp.tapsPerPhase << ", \"band_hz\": " << jsonNumber (tp.bandHz)
+      << ", \"max_under_read_db\": " << jsonNumber (tp.maxUnderReadDb) << ", \"max_over_read_db\": " << jsonNumber (tp.maxOverReadDb)
+      << ", \"description\": " << jsonString (core::describe (tp)) << "},\n";
     o << "  \"passed\": " << (r.passed() ? "true" : "false") << ",\n";
     const auto& tr = r.translation;
     o << "  \"translation\": {\"stereo\": " << (tr.stereo ? "true" : "false") << ", \"mono_loss_lu\": " << jsonNumber (tr.monoLossLu)
@@ -416,6 +423,7 @@ std::string toMarkdown (const Report& r)
     o << "| Integrated | True peak | Sample peak | Loudness range |\n|---|---|---|---|\n";
     o << "| " << db (r.measured.integratedLufs, "LUFS") << " | " << db (r.measured.truePeakDbtp, "dBTP") << " | "
       << db (r.measured.samplePeakDbfs, "dBFS") << " | " << db (r.measured.loudnessRangeLu, "LU") << " |\n\n";
+    o << "_" << core::describe (r.truePeakMethod) << "_\n\n";
     o << "| Target | Result |\n|---|---|\n";
     for (const auto& t : r.targets)
         o << "| " << t.name << " | " << (t.passed() ? "**Pass**" : "**Fail**") << " |\n";
@@ -487,6 +495,13 @@ std::string toText (const Report& r)
     o << r.master << ": " << format (r) << "\n";
     o << "  Integrated " << db (r.measured.integratedLufs, "LUFS") << ", true peak " << db (r.measured.truePeakDbtp, "dBTP")
       << ", loudness range " << db (r.measured.loudnessRangeLu, "LU") << "\n";
+    {
+        char line[200];
+        const auto& tp = r.truePeakMethod;
+        std::snprintf (line, sizeof (line), "  True peak: %dx oversampled (BS.1770-5); can read up to %.2f dB low up to %.1f kHz (docs/true-peak.md)\n",
+                       tp.oversampling, tp.maxUnderReadDb, tp.bandHz / 1000.0);
+        o << line;
+    }
     for (const auto& t : r.targets)
     {
         o << "\n" << t.name << ": " << (t.passed() ? "PASS" : "FAIL") << "\n";

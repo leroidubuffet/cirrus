@@ -31,6 +31,8 @@ target_sources(Cirrus PRIVATE
     src/PluginProcessor.cpp
     src/PluginEditor.cpp
     src/Readings.h
+    src/ui/InfoPanel.cpp
+    src/ui/InfoPanel.h
     src/ui/IssuesPanel.cpp
     src/ui/IssuesPanel.h
     src/ui/Meters.cpp

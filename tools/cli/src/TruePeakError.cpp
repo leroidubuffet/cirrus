@@ -157,9 +157,9 @@ int truePeakError (const Args& args)
     // Guard the published figure (core::truePeakMethod, docs/true-peak.md): fail if the meter got worse.
     if (args.flag ("check"))
     {
-        const bool ok = -bandUnder <= method.maxUnderReadDb + 1e-9 && bandOver <= 0.01;
-        std::printf ("%s: worst under-read %.3f dB against the published %.3f dB; worst over-read %.3f dB against 0.010 dB\n",
-                     ok ? "PASS" : "FAIL", -bandUnder, method.maxUnderReadDb, bandOver);
+        const bool ok = -bandUnder <= method.maxUnderReadDb + 1e-9 && bandOver <= method.maxOverReadDb;
+        std::printf ("%s: worst under-read %.3f dB against the published %.3f dB; worst over-read %.3f dB against %.3f dB\n",
+                     ok ? "PASS" : "FAIL", -bandUnder, method.maxUnderReadDb, bandOver, method.maxOverReadDb);
         if (! ok)
             return exitMismatch;
     }

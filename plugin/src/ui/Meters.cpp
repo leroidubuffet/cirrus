@@ -1,6 +1,8 @@
 #include "Meters.h"
 #include "Theme.h"
 
+#include <limits>
+
 namespace cirrus::ui
 {
 namespace
@@ -106,6 +108,12 @@ void ReductionMeter::paint (juce::Graphics& g)
     g.setColour (colour::muted);
     g.setFont (font (10.0f));
     g.drawText (shown_ < -0.05 ? juce::String (shown_, 1) : "0", area.removeFromTop (14.0f), juce::Justification::centred);
+}
+
+Readouts::Readouts()
+{
+    for (int i = 0; i < 5; ++i)
+        values_.add (number (-std::numeric_limits<double>::infinity()));
 }
 
 void Readouts::update (const Readings& r)

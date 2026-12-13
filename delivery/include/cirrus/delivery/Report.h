@@ -4,6 +4,7 @@
 
 #include "Targets.h"
 
+#include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/Translation.h>
 
 #include <string>
@@ -64,6 +65,8 @@ struct Report
     bool isFloat = false;
     double seconds = 0.0;
     Measurement measured;
+    /** How the true peak was measured and how far it can be off (issue #50, docs/true-peak.md). */
+    core::TruePeakMethod truePeakMethod;
     std::vector<TargetReport> targets;
     /** Translation checks (issue #54): advice, never a platform failure. */
     core::TranslationReading translation;

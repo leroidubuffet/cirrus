@@ -91,6 +91,7 @@ cirrus-cli deliver atmos-7.1.4.wav --target apple-atmos --weights 1,1,1,0,1.41,1
 - **Exit code:** 1 if any target fails.
 - **Speed:** `--no-codecs` skips the encodes, which take a few seconds per minute of audio.
 - **Export:** the Markdown export lists its sources at the end. The JSON export carries the same checks with `basis`, `source` and `url` fields.
+- **True-peak method:** every report says how its true peak was measured and how far that reading can be off at the file's sample rate. The JSON has it under `true_peak_method`: oversampling, filter, taps, band, `max_under_read_db` and `max_over_read_db`. The Markdown and text exports say it in a sentence. See [true-peak.md](true-peak.md).
 
 Example: the 20 s test program limited to -1.00 dBTP reads -8.68 LUFS.
 - **Spotify: fail.** The master is louder than -14 LUFS, so Spotify's ceiling is -2 dBTP.

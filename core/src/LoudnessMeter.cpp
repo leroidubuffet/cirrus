@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -132,6 +133,19 @@ TruePeakMethod truePeakMethod (double sampleRate) noexcept
     m.bandHz = std::min (20000.0, 0.45 * sampleRate);
     m.maxUnderReadDb = -20.0 * std::log10 (std::cos (std::numbers::pi * m.bandHz / (m.oversampling * sampleRate))) + 0.01;
     return m;
+}
+
+std::string describe (const TruePeakMethod& m)
+{
+    char s[640];
+    std::snprintf (s, sizeof (s),
+                   "True peak after ITU-R BS.1770-5 Annex 2, oversampled %dx. Reconstruction filter: Kaiser-windowed sinc, "
+                   "beta %g, %d taps (%d per phase), linear phase. The reading is the highest of the samples and the %d points "
+                   "the filter places between each pair. An isolated peak up to %.1f kHz can read up to %.2f dB low, and never "
+                   "more than %.2f dB high. CI measures these figures on every change; docs/true-peak.md explains them.",
+                   m.oversampling, m.kaiserBeta, m.kernelLength, m.tapsPerPhase, m.oversampling - 1, m.bandHz / 1000.0,
+                   m.maxUnderReadDb, m.maxOverReadDb);
+    return s;
 }
 
 void LoudnessMeter::prepare (double sampleRate, int numChannels, bool measureTruePeak)

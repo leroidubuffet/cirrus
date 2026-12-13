@@ -323,3 +323,17 @@ TEST_CASE ("Published true-peak method follows the ideal 4x limit", "[loudness][
     CHECK (m44.bandHz == Approx (19845.0));
     CHECK (m44.maxUnderReadDb == Approx (0.564).margin (0.001));
 }
+
+TEST_CASE ("The true-peak method is described for people", "[loudness][truepeak]")
+{
+    // Issue #50: the UI info panel and the delivery report show these words.
+    const auto at48 = cirrus::core::describe (cirrus::core::truePeakMethod (48000.0));
+    for (const char* part : { "BS.1770-5", "oversampled 4x", "Kaiser-windowed sinc", "193 taps (48 per phase)",
+                              "3 points", "up to 20.0 kHz", "0.48 dB low", "0.01 dB high", "docs/true-peak.md" })
+    {
+        INFO (part);
+        CHECK (at48.find (part) != std::string::npos);
+    }
+    const auto at44 = cirrus::core::describe (cirrus::core::truePeakMethod (44100.0));
+    CHECK (at44.find ("up to 19.8 kHz can read up to 0.56 dB low") != std::string::npos);
+}
