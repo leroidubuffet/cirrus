@@ -16,6 +16,7 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 - Constant latency, reported correctly in every configuration; switching modules during playback crossfades and loses no audio (#29, #53).
 - Performance gate: CPU share, worst callback and load time (#30).
 - Release pipeline: installers for macOS and Windows, source archive and notes; beta and stable channels with build-time feature flags (#26).
+- Closed beta: session and bug report forms, a tester guide and beta metrics (#27).
 
 ### Foundations (M0)
 

@@ -21,6 +21,7 @@ A milestone closes only when all of its issues labelled `gate` are closed.
 - Design and implementation challenges: https://claude.ai/artifact/JyWu5C1jHJan8TkV5Kta5X
 - Development plan: https://claude.ai/artifact/EzYPq6eCVkpohMWGJTSGjB
 - Research (December 2026): [`docs/research`](docs/research)
+- Closed beta, for testers and for running it: [`docs/beta`](docs/beta/README.md)
 
 ## Building
 

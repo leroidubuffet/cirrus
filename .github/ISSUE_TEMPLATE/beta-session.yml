@@ -1,0 +1,164 @@
+name: Beta session report
+description: After a mastering session with a Cirrus beta, tell us how it went (docs/beta/README.md).
+title: "[Beta session] "
+labels: ["beta", "beta:session"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One report per session: a track or an album you worked on with Cirrus. The answers are counted by `tools/beta/metrics.py` for the beta review, so please keep to the choices offered. Never attach audio you do not have the right to share; a description is enough.
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The version in the plugin's header, for example 0.1.0-beta.1.
+      placeholder: 0.1.0-beta.1
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Your role
+      options:
+        - Mastering engineer
+        - Mixing engineer
+        - Producer or artist
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Logic Pro
+        - Ableton Live
+        - Cubase or Nuendo
+        - REAPER
+        - FL Studio
+        - Studio One
+        - Bitwig Studio
+        - Pro Tools (no AAX yet)
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format
+      options:
+        - VST3
+        - AU
+        - CLAP
+        - Standalone
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer and OS
+      placeholder: MacBook Pro M3, macOS 15.4
+    validations:
+      required: true
+  - type: input
+    id: material
+    attributes:
+      label: Material
+      description: Genre and anything unusual about the mix (heavy sub, very dense, already limited, and so on).
+    validations:
+      required: true
+  - type: dropdown
+    id: destination
+    attributes:
+      label: Destination
+      options:
+        - Spotify
+        - Apple Music
+        - None chosen
+    validations:
+      required: true
+  - type: dropdown
+    id: sound
+    attributes:
+      label: Sound against your usual limiter
+      description: At the same loudness.
+      options:
+        - 5 Better
+        - 4 Slightly better
+        - 3 The same
+        - 2 Slightly worse
+        - 1 Worse
+    validations:
+      required: true
+  - type: dropdown
+    id: transparency
+    attributes:
+      label: Transparency at the loudness you delivered
+      options:
+        - 5 Inaudible
+        - 4 Barely audible
+        - 3 Audible but acceptable
+        - 2 Distracting
+        - 1 Unusable
+    validations:
+      required: true
+  - type: dropdown
+    id: trust
+    attributes:
+      label: Trust in the delivery checks
+      description: The Issues panel, the true-peak and codec readings and the delivery report.
+      options:
+        - 5 I would deliver on them alone
+        - 4 I trust them, with a spot check
+        - 3 Useful, but I checked everything elsewhere
+        - 2 I found them wrong or confusing
+        - 1 I ignored them
+    validations:
+      required: true
+  - type: dropdown
+    id: ease
+    attributes:
+      label: Ease of use
+      options:
+        - 5 Very easy
+        - 4 Easy
+        - 3 Fine once learnt
+        - 2 Awkward
+        - 1 Hard
+    validations:
+      required: true
+  - type: input
+    id: minutes
+    attributes:
+      label: Minutes to a master you would deliver
+      description: From inserting Cirrus to approving the master. A number; leave empty if you did not get there.
+      placeholder: "25"
+  - type: dropdown
+    id: paid
+    attributes:
+      label: Would you use this build on paid work?
+      options:
+        - "Yes"
+        - Not yet
+        - "No"
+    validations:
+      required: true
+  - type: checkboxes
+    id: problems
+    attributes:
+      label: Problems during the session
+      description: Tick any that happened, and file a bug report for each so it can be fixed.
+      options:
+        - label: Crash or hang
+        - label: Clicks, dropouts or other audio glitches
+        - label: Timing or latency problems
+        - label: A reading that looked wrong
+        - label: Interface problems
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What did Cirrus get wrong?
+  - type: textarea
+    id: change
+    attributes:
+      label: What should change first?
