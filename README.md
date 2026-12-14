@@ -36,6 +36,8 @@ Plugins are written to `build/plugin/Cirrus_artefacts/Release/` in VST3, AU, CLA
 
 Plugin IDs are recorded in [`docs/plugin-ids.md`](docs/plugin-ids.md).
 
+Releases are built by `.github/workflows/release.yml` from a version tag; [`docs/releasing.md`](docs/releasing.md) explains how to cut one, and [`CHANGELOG.md`](CHANGELOG.md) lists what changed.
+
 ## License
 
 Cirrus is free software under the [GNU Affero General Public License v3.0](LICENSE). JUCE is used under its AGPLv3 option. Third-party dependencies must use licences compatible with AGPLv3.
