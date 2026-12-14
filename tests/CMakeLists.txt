@@ -159,7 +159,7 @@ if(TARGET cirrus_cli)
 
     # Blind ABX kit (issue #27): matching, the key, and scoring.
     add_test(NAME cli_blind_abx
-        COMMAND ${CMAKE_COMMAND} -DCLI=${cli} -DA=${work}/program_48000.wav -DB=${work}/noise_48000.wav
+        COMMAND ${CMAKE_COMMAND} -DCLI=${cli} -DA_WAV=${work}/program_48000.wav -DB_WAV=${work}/noise_48000.wav
                 -DWORK=${work} -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/BlindTest.cmake)
     set_tests_properties(cli_blind_abx PROPERTIES FIXTURES_REQUIRED "cli_noise;cli_program_48000")
 

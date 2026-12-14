@@ -7,7 +7,10 @@
 #   - scoring: all right is significant, all wrong is not, and bad or missing answers fail;
 #   - an existing test is never overwritten.
 #
-# Inputs: CLI, A and B (two WAVs of the same rate and channels, B quieter), WORK (scratch dir).
+# Inputs: CLI, A_WAV and B_WAV (two WAVs of the same rate and channels, B quieter), WORK (scratch dir).
+
+# Modern policies: without them, if(x STREQUAL "A") would read "A" as a variable (CMP0054).
+cmake_minimum_required(VERSION 3.22)
 
 function(run expect_code)
     execute_process(COMMAND ${ARGN} RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
@@ -25,7 +28,7 @@ endfunction()
 
 set(dir ${WORK}/blind)
 file(REMOVE_RECURSE ${dir})
-run(0 ${CLI} blind make ${A} ${B} ${dir} --trials 12 --start 1 --seconds 8 --seed 42)
+run(0 ${CLI} blind make ${A_WAV} ${B_WAV} ${dir} --trials 12 --start 1 --seconds 8 --seed 42)
 
 # The key for seed 42 is fixed by std::mt19937_64, which the standard specifies exactly.
 file(READ ${dir}/key.json key_json)
@@ -96,4 +99,4 @@ file(WRITE ${WORK}/blind_partial.txt "X01: A\n")
 run(2 ${CLI} blind score ${dir}/key.json ${WORK}/blind_partial.txt)
 file(WRITE ${WORK}/blind_bad.txt "${right}X03: maybe\n")
 run(2 ${CLI} blind score ${dir}/key.json ${WORK}/blind_bad.txt)
-run(2 ${CLI} blind make ${A} ${B} ${dir})
+run(2 ${CLI} blind make ${A_WAV} ${B_WAV} ${dir})
