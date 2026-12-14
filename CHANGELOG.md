@@ -15,6 +15,7 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 - The true-peak method and its measured error are published and shown in the plugin (#50).
 - Constant latency, reported correctly in every configuration; switching modules during playback crossfades and loses no audio (#29, #53).
 - Performance gate: CPU share, worst callback and load time (#30).
+- Release pipeline: installers for macOS and Windows, source archive and notes; beta and stable channels with build-time feature flags (#26).
 
 ### Foundations (M0)
 

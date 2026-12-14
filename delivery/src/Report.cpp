@@ -208,7 +208,8 @@ Report analyse (const Master& m, const std::vector<const Target*>& targets, cons
 
     Report r;
     r.master = m.name;
-    r.cirrusVersion = core::versionString();
+    r.cirrusVersion = core::versionLabel();
+    r.cirrusChannel = core::channelName (core::channel());
     r.sampleRate = (int) std::lround (m.sampleRate);
     r.channels = (int) m.channels.size();
     r.bitsPerSample = m.bitsPerSample;
@@ -354,6 +355,7 @@ std::string toJson (const Report& r)
     o << "{\n";
     o << "  \"master\": " << jsonString (r.master) << ",\n";
     o << "  \"cirrus_version\": " << jsonString (r.cirrusVersion) << ",\n";
+    o << "  \"cirrus_channel\": " << jsonString (r.cirrusChannel) << ",\n";
     o << "  \"sample_rate\": " << r.sampleRate << ",\n";
     o << "  \"channels\": " << r.channels << ",\n";
     o << "  \"bits_per_sample\": " << r.bitsPerSample << ",\n";

@@ -255,8 +255,3 @@ TEST_CASE ("Blocks longer than prepared are processed in full", "[chain]")
     const auto large = render (x, hot(), {}, 4096, 256);
     CHECK (small == large);
 }
-
-TEST_CASE ("Version string matches the project version", "[version]")
-{
-    CHECK (std::strcmp (cirrus::core::versionString(), "0.1.0") == 0);
-}

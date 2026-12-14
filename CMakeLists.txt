@@ -2,6 +2,17 @@ cmake_minimum_required(VERSION 3.22)
 
 project(Cirrus VERSION 0.1.0 LANGUAGES C CXX)
 
+# Release label (docs/releasing.md): x.y.z for stable, x.y.z-beta.N or x.y.z-rc.N for beta, and
+# x.y.z-dev[.<commit>] for everything else. The release workflow sets it from the tag; the
+# channel, and so the feature flags a build offers, follow from it (core/.../Version.h).
+set(CIRRUS_VERSION_LABEL "${PROJECT_VERSION}-dev" CACHE STRING "Release label, for example 0.1.0-beta.1")
+string(REPLACE "." "\\." _cirrus_version_regex "${PROJECT_VERSION}")
+if(NOT CIRRUS_VERSION_LABEL MATCHES "^${_cirrus_version_regex}(-[0-9A-Za-z][0-9A-Za-z.]*)?$")
+    message(FATAL_ERROR "CIRRUS_VERSION_LABEL \"${CIRRUS_VERSION_LABEL}\" must be ${PROJECT_VERSION} "
+                        "or ${PROJECT_VERSION}-<suffix>, matching project(Cirrus VERSION)")
+endif()
+message(STATUS "Cirrus ${CIRRUS_VERSION_LABEL}")
+
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

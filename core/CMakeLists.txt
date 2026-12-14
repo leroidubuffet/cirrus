@@ -28,7 +28,9 @@ add_library(cirrus::core ALIAS cirrus_core)
 
 target_include_directories(cirrus_core PUBLIC include)
 target_compile_features(cirrus_core PUBLIC cxx_std_20)
-target_compile_definitions(cirrus_core PRIVATE CIRRUS_VERSION_STRING="${PROJECT_VERSION}")
+target_compile_definitions(cirrus_core PRIVATE
+    CIRRUS_VERSION_STRING="${PROJECT_VERSION}"
+    CIRRUS_VERSION_LABEL="${CIRRUS_VERSION_LABEL}")
 
 # Bit-for-bit recall (ADR 0004): no fast-math on audio paths.
 if(MSVC)

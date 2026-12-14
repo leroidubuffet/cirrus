@@ -164,7 +164,7 @@ int truePeakGate (const Args& args)
     std::ostringstream md;
     md << "## True-peak gate (M1, #28): " << (failures == 0 ? "pass" : "FAIL") << "\n\n";
     md << "Stress suite through `core::TruePeakLimiter` at a " << db (ceiling) << " dBTP ceiling, default settings, "
-       << "measured with Cirrus's BS.1770-5 meter. Cirrus " << core::versionString() << ".\n\n";
+       << "measured with Cirrus's BS.1770-5 meter. Cirrus " << core::versionLabel() << ".\n\n";
     md << "| Rate | Signal | Input dBTP | Output dBTP | Ceiling holds |";
     for (const auto& col : columns)
         md << " " << col.label() << " dBTP |";

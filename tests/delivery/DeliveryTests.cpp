@@ -1,5 +1,6 @@
 // Tests for the delivery report and platform targets (issue #23).
 
+#include <cirrus/core/Version.h>
 #include <cirrus/delivery/Report.h>
 
 #include <catch2/catch_approx.hpp>
@@ -188,6 +189,9 @@ TEST_CASE ("Reports export to JSON and Markdown", "[delivery]")
     const auto r = analyse (sine (-1.5), { findTarget ("spotify"), findTarget ("apple-music") }, noCodecs());
     const auto json = toJson (r);
     CHECK (json.find ("\"master\": \"sine.wav\"") != std::string::npos);
+    // The build that wrote it, with its channel (#26).
+    CHECK (json.find ("\"cirrus_version\": \"" + std::string (cirrus::core::versionLabel()) + "\"") != std::string::npos);
+    CHECK (json.find ("\"cirrus_channel\": \"" + std::string (cirrus::core::channelName (cirrus::core::channel())) + "\"") != std::string::npos);
     CHECK (json.find ("\"passed\": false") != std::string::npos);
     CHECK (json.find ("\"basis\": \"third-party\"") != std::string::npos);
     CHECK (json.find ("\"verdict\": \"fail\"") != std::string::npos);

@@ -60,7 +60,7 @@ struct TargetReport
 
 struct Report
 {
-    std::string master, cirrusVersion;
+    std::string master, cirrusVersion, cirrusChannel;  // label (0.1.0-beta.1) and channel
     int sampleRate = 0, channels = 0, bitsPerSample = 0;
     bool isFloat = false;
     double seconds = 0.0;

@@ -220,7 +220,7 @@ int bench (const Args& args)
 
     std::ostringstream md;
     char line[512];
-    md << "### Performance gate (M1, #30)\n\n" << "Cirrus " << core::versionString() << ". Budgets: docs/performance.md";
+    md << "### Performance gate (M1, #30)\n\n" << "Cirrus " << core::versionLabel() << ". Budgets: docs/performance.md";
     if (margin > 1.0)
         md << ", multiplied by " << margin << " for a shared machine";
     md << ".\n\n| Chain | 44.1 kHz | 48 kHz | 96 kHz | 192 kHz |\n|---|---|---|---|---|\n";
@@ -249,7 +249,7 @@ int bench (const Args& args)
     md << line;
 
     std::ostringstream js;
-    js << "{\n  \"version\": \"" << core::versionString() << "\",\n  \"margin\": " << margin << ",\n  \"passed\": " << (passed ? "true" : "false")
+    js << "{\n  \"version\": \"" << core::versionLabel() << "\",\n  \"margin\": " << margin << ",\n  \"passed\": " << (passed ? "true" : "false")
        << ",\n  \"cpu_percent\": [";
     for (std::size_t i = 0; i < shares.size(); ++i)
         js << (i ? ", " : "") << "{\"chain\": \"" << key (shares[i].config) << "\", \"rate\": " << shares[i].rate
