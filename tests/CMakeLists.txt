@@ -44,6 +44,7 @@ add_test(NAME core_has_no_juce_dependency
 if(TARGET Cirrus)
     add_executable(cirrus_plugin_tests
         plugin/EditorTests.cpp
+        plugin/LatencyTests.cpp
         plugin/PerformanceTests.cpp
         plugin/ProcessorTests.cpp)
     # Reuse the plugin's compiled JUCE code: take its include paths and definitions

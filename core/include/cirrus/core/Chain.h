@@ -73,7 +73,10 @@ struct MonitorSettings
 
     Latency is constant (ADR 0002): the clipper's oversampled block plus the true-peak limiter,
     whether each module is on or not. A module that is off is replaced by a delay of the same
-    length, so switching modules never moves the audio in time.
+    length, so switching modules never moves the audio in time. The delay runs all the time, so
+    it always holds the audio in flight: switching a module off crossfades to it over
+    switchFadeSeconds; switching one on restarts the module, waits until its output is valid,
+    then crossfades to it. Nothing is dropped or replayed (issue #29).
 
     Real-time rules: process() never allocates, locks or does I/O (ADR 0003).
 */
@@ -99,7 +102,9 @@ public:
         Blocks longer than maxBlockSize are processed in pieces. Up to 8 channels. */
     void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
 
-    /** For a host's bypass: the input, delayed by latencySamples() so it stays aligned. */
+    /** For a host's bypass: the input, delayed by latencySamples() so it stays aligned. The
+        chain keeps running underneath, so leaving bypass is seamless too: it costs as much as
+        process(). Meters and translation checks keep measuring the processed output. */
     void processBypassed (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
 
     /** Constant latency of the chain in samples (ADR 0002). */
@@ -125,11 +130,24 @@ public:
     static constexpr double gainSmoothingSeconds = 1.0;
     /** Short-term loudness below this is treated as silence: the match does not move. */
     static constexpr double matchGateLufs = -70.0;
+    /** Crossfade between a module and its delay when it is switched on or off. */
+    static constexpr double switchFadeSeconds = 0.01;
 
 private:
     void processPiece (float* const* channels, int numSamples) noexcept CIRRUS_NONBLOCKING;
     void runModule (Module m, float* const* io, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
     void updateGains (int numSamples) noexcept CIRRUS_NONBLOCKING;
+    bool moduleOn (Module m) const noexcept;
+    void restartModule (Module m) noexcept;
+    void syncSwitches() noexcept;
+
+    /** Where a switchable module (clipper, limiter) is between off and on. */
+    struct Switch
+    {
+        bool running = false;  ///< the module is processing: on, or fading out
+        int warm = 0;          ///< samples until a restarted module's output is valid
+        float mix = 0.0f;      ///< 0 = its delay line, 1 = the module
+    };
 
     ProcessSpec spec_ {};
     ChainSettings settings_ {};
@@ -145,7 +163,9 @@ private:
     std::array<DelayLine, numModules> bypass_;      // replaces a module that is off
     std::array<DelayLine, numModules> deltaIn_;     // module input, to the chain output
     std::array<DelayLine, numModules> deltaOut_;    // module output, to the chain output
-    DelayLine dry_, hostBypass_;
+    std::array<Switch, numModules> switches_ {};
+    float fadeStep_ = 1.0f;
+    DelayLine dry_;
 
     LoudnessMeter inputMeter_, outputMeter_;
     TranslationAnalyzer translation_;
@@ -154,8 +174,8 @@ private:
     std::array<float, 8> inPeak_ {}, outPeak_ {};
 
     // Scratch, sized in prepare: [channel][sample].
-    std::vector<std::vector<float>> dryBuf_, moduleIn_, delta_, deltaTmp_;
-    std::vector<float*> dryPtr_, moduleInPtr_, deltaPtr_, deltaTmpPtr_;
+    std::vector<std::vector<float>> dryBuf_, moduleIn_, delta_, deltaTmp_, bypassed_;
+    std::vector<float*> dryPtr_, moduleInPtr_, deltaPtr_, deltaTmpPtr_, bypassedPtr_;
 };
 
 } // namespace cirrus::core

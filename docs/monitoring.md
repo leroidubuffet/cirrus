@@ -36,3 +36,10 @@ Gains ramp across each block, so changing modes never clicks.
 ## Latency
 
 The chain's latency is constant (ADR 0002, amended): the clipper's oversampled block plus the true-peak limiter, at 492 samples at 48 kHz, whether either module is on. A module that is off is replaced by an equal delay. The host's bypass also delays by the reported latency, so a track stays in time when the plugin is bypassed.
+
+Switching during playback loses nothing (issue #29):
+
+- **Modules.** Each module's stand-in delay runs all the time, so it always holds the audio in flight. Switching a module off crossfades to the delay over 10 ms. Switching one on restarts the module, plays the delay until the module's output is valid, then crossfades to it.
+- **Host bypass.** The chain keeps running while bypassed, so turning bypass off continues exactly where the audio is. Bypass therefore costs as much as processing.
+
+[host-qa.md](host-qa.md) lists what CI checks and what each host is tested for.
