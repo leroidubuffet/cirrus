@@ -77,6 +77,9 @@ Usage:
       for shared machines.
   cirrus-cli modules
       List the modules render can run.
+  cirrus-cli version [--json]
+      Version label, release channel and the feature flags this build
+      offers (docs/releasing.md).
 
 Exit codes: 0 success, 1 comparison failed, 2 usage or I/O error.
 )";
@@ -88,7 +91,7 @@ int main (int argc, char** argv)
 
     if (argc < 2 || std::string (argv[1]) == "--help" || std::string (argv[1]) == "-h")
     {
-        std::printf (usage, cirrus::core::versionString());
+        std::printf (usage, cirrus::core::versionLabel());
         return argc < 2 ? exitError : exitOk;
     }
 
@@ -118,6 +121,8 @@ int main (int argc, char** argv)
             return codecCheck (args);
         if (command == "modules")
             return modules (args);
+        if (command == "version")
+            return version (args);
         std::fprintf (stderr, "unknown command '%s'; run cirrus-cli --help\n", command.c_str());
     }
     catch (const std::exception& e)

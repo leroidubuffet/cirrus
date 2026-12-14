@@ -319,7 +319,10 @@ void CirrusEditor::paint (juce::Graphics& g)
     g.drawText ("CIRRUS", top.removeFromLeft (100), juce::Justification::centredLeft);
     g.setColour (colour::muted);
     g.setFont (font (11.0f));
-    g.drawText (juce::String ("M1 ") + core::versionString(), top.removeFromLeft (120), juce::Justification::centredLeft);
+    // The full label, so a beta or dev build is never mistaken for a release (#26).
+    if (core::channel() != core::Channel::stable)
+        g.setColour (colour::warning);
+    g.drawText (juce::String ("M1 ") + core::versionLabel(), top.removeFromLeft (200), juce::Justification::centredLeft);
     g.setColour (colour::line);
     g.drawHorizontalLine (topBar - 1, 0.0f, (float) getWidth());
 

@@ -36,6 +36,30 @@ There is no copy protection and no licence check. AAX is not built yet (ADR 0005
 
 If something fails, delete the draft and the tag (`git push --delete origin v<version>`, then `git tag -d v<version>`), fix it on `main`, and tag again.
 
+## Channels
+
+Every build belongs to one of three channels, set by its label: the full version the release workflow passes to CMake as `CIRRUS_VERSION_LABEL`.
+
+| Channel | Label | Made by |
+|---|---|---|
+| stable | `x.y.z` | a tag `vx.y.z` |
+| beta | `x.y.z-beta.N`, `x.y.z-rc.N` | a tag with a suffix |
+| dev | `x.y.z-dev`, `x.y.z-dev.<commit>` | every other build: local builds, CI and dry runs |
+
+Hosts always see the numeric `x.y.z`. The label appears wherever a person reads the version: the plugin's header (in amber when the build is not stable), the delivery report (`cirrus_version` and `cirrus_channel` in the JSON), saved sessions (`savedBy`, informational only) and `cirrus-cli version`. CMake refuses a label that does not start with the project version, and the release jobs check that the built binaries carry the tag's label before packaging them.
+
+Cirrus has no update check and never contacts the network. Betas are GitHub pre-releases; testers hear about a new one from the maintainer or by watching the repository's releases.
+
+### Feature flags
+
+A feature still under trial is listed in `featureFlags` in `core/include/cirrus/core/Version.h` with the least finished channel it is ready for, and the code asks `core::featureEnabled ("<id>")` before offering it. A dev build offers every feature, a beta build those ready for beta or stable, a stable build only stable ones. Flags are fixed when Cirrus is built: there is no runtime switch, so what a tester hears is what that build does.
+
+1. Add the flag as `dev` while the feature is being built. CI and local builds are dev, so its tests run.
+2. Move it to `beta` when testers should try it.
+3. Move it to `stable` when it is ready, and after a stable release has shipped it, delete the flag and the checks.
+
+`cirrus-cli version` lists the flags and whether this build offers each.
+
 ## Dry runs
 
 A pull request that changes `release.yml`, `tools/release/` or `CHANGELOG.md` runs the same jobs as a dry run. The version is `<cmake version>-dev.<commit>`, the notes come from `## [Unreleased]`, and the files are kept as workflow artifacts for 14 days. Nothing is published. The workflow can also be started by hand from the Actions tab.
@@ -75,4 +99,3 @@ Code-signing certificates issued for Windows since June 2023 keep their private 
 ## Still to come in #26
 
 - Opt-in crash reporting that never sends audio.
-- A beta channel and feature flags.

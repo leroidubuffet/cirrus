@@ -1,6 +1,7 @@
 #include "PluginProcessor.h"
 
 #include <cirrus/core/LoudnessMeter.h>
+#include <cirrus/core/Version.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -112,6 +113,10 @@ TEST_CASE ("State round-trips and ignores garbage", "[plugin][state]")
     juce::MemoryBlock saved;
     processor.getStateInformation (saved);
     REQUIRE (saved.getSize() > 0);
+    // The build that saved it is recorded (#26).
+    const auto savedXml = juce::AudioProcessor::getXmlFromBinary (saved.getData(), (int) saved.getSize());
+    REQUIRE (savedXml != nullptr);
+    CHECK (savedXml->getStringAttribute ("savedBy") == juce::String (cirrus::core::versionLabel()));
 
     cirrus::CirrusProcessor other;
     other.setStateInformation (saved.getData(), (int) saved.getSize());

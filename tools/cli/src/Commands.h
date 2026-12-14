@@ -33,4 +33,5 @@ int measure (const Args& args);
 int compare (const Args& args);
 int generate (const Args& args);
 int modules (const Args& args);
+int version (const Args& args);
 } // namespace cirrus::cli

@@ -9,7 +9,8 @@ add_executable(cirrus_core_tests
     core/LimiterTests.cpp
     core/TranslationTests.cpp
     core/TruePeakLimiterTests.cpp
-    core/DitherTests.cpp)
+    core/DitherTests.cpp
+    core/VersionTests.cpp)
 target_link_libraries(cirrus_core_tests PRIVATE cirrus::core Catch2::Catch2WithMain)
 # Golden files come from reference/ (issue #12); see reference/README.md.
 target_include_directories(cirrus_core_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/support)

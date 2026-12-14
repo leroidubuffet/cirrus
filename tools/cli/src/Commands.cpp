@@ -11,6 +11,7 @@
 #include <cirrus/core/LoudnessMeter.h>
 #include <cirrus/core/OversampledBlock.h>
 #include <cirrus/core/TruePeakLimiter.h>
+#include <cirrus/core/Version.h>
 
 #include <algorithm>
 #include <cmath>
@@ -236,6 +237,34 @@ int modules (const Args&)
 {
     for (const auto& [name, m] : makeModules())
         std::printf ("%-12s %s\n", name.c_str(), m.description.c_str());
+    return exitOk;
+}
+
+int version (const Args& args)
+{
+    using namespace core;
+    const char* channelText = channelName (channel());
+    if (args.flag ("json"))
+    {
+        std::printf ("{\n  \"version\": \"%s\",\n  \"label\": \"%s\",\n  \"channel\": \"%s\",\n  \"features\": [",
+                     versionString(), versionLabel(), channelText);
+        const char* separator = "";
+        for (const auto& f : featureFlags)
+        {
+            std::printf ("%s\n    { \"id\": \"%.*s\", \"ready_for\": \"%s\", \"enabled\": %s }", separator,
+                         (int) f.id.size(), f.id.data(), channelName (f.readyFor), featureEnabled (f.id) ? "true" : "false");
+            separator = ",";
+        }
+        std::printf ("%s]\n}\n", featureFlags.empty() ? "" : "\n  ");
+        return exitOk;
+    }
+    std::printf ("Cirrus %s (%s channel)\n", versionLabel(), channelText);
+    if (featureFlags.empty())
+        std::printf ("No feature flags.\n");
+    for (const auto& f : featureFlags)
+        std::printf ("%-24.*s %-3s  ready for %-6s  %.*s\n", (int) f.id.size(), f.id.data(),
+                     featureEnabled (f.id) ? "on" : "off", channelName (f.readyFor), (int) f.description.size(),
+                     f.description.data());
     return exitOk;
 }
 

@@ -2,6 +2,7 @@
 #include "PluginEditor.h"
 #include "Parameters.h"
 
+#include <cirrus/core/Version.h>
 #include <cirrus/delivery/Targets.h>
 
 namespace cirrus
@@ -142,6 +143,9 @@ void CirrusProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     juce::ValueTree state ("CirrusState");
     state.setProperty ("schemaVersion", stateSchemaVersion, nullptr);
+    // Which build saved it (#26), for support: a session saved by a beta says so. Informational
+    // only; loading never depends on it, so the schema does not change.
+    state.setProperty ("savedBy", core::versionLabel(), nullptr);
 
     juce::ValueTree algorithms ("Algorithms");
     algorithms.setProperty ("clipper", clipperAlgorithm, nullptr);
