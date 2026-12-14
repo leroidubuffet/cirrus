@@ -1,6 +1,7 @@
 // cirrus-cli: run the Cirrus DSP core offline on WAV files (issue #11).
 
 #include "Bench.h"
+#include "Blind.h"
 #include "CodecCheck.h"
 #include "Commands.h"
 #include "Conformance.h"
@@ -77,6 +78,14 @@ Usage:
       for shared machines.
   cirrus-cli modules
       List the modules render can run.
+  cirrus-cli blind make <a.wav> <b.wav> <dir> [--trials N] [--start S]
+                        [--seconds S] [--seed N]
+      Blind ABX test (docs/listening.md). Cuts the same excerpt from two
+      renders, matches their loudness by turning the louder down, and writes
+      <dir>/listener/ (A, B, X01... and answers.txt) for the listener and
+      <dir>/key.json for you. Default 16 trials, whole file.
+  cirrus-cli blind score <dir>/key.json <answers.txt> [--json]
+      Counts correct answers and the chance of that score by guessing.
   cirrus-cli version [--json]
       Version label, release channel and the feature flags this build
       offers (docs/releasing.md).
@@ -123,6 +132,16 @@ int main (int argc, char** argv)
             return modules (args);
         if (command == "version")
             return version (args);
+        if (command == "blind" && ! args.positional.empty())
+        {
+            auto rest = args;
+            const auto sub = rest.positional.front();
+            rest.positional.erase (rest.positional.begin());
+            if (sub == "make")
+                return blindMake (rest);
+            if (sub == "score")
+                return blindScore (rest);
+        }
         std::fprintf (stderr, "unknown command '%s'; run cirrus-cli --help\n", command.c_str());
     }
     catch (const std::exception& e)

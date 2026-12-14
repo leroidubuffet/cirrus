@@ -17,7 +17,7 @@ The plugin's header shows the build, for example `M1 0.1.0-beta.1`, in amber. Qu
 Use Cirrus as the last stage of real masters, on material you know well, next to your usual limiter.
 
 1. Choose the destination first (Spotify or Apple Music) and master to it as you normally would.
-2. Compare Cirrus with your usual limiter at the same loudness. The A/B and delta controls help; match levels before you judge.
+2. Compare Cirrus with your usual limiter at the same loudness. The A/B and delta controls help; match levels before you judge. For a blind comparison, bounce both and use `cirrus-cli blind` ([listening.md](../listening.md)).
 3. Read the Issues panel and the delivery checks. Do you agree with them? Would you deliver on them?
 4. Bounce offline and compare with what you heard in realtime.
 5. Save, close and reopen the session.
@@ -76,6 +76,10 @@ The beta can end when, for the build proposed for release:
 | Open crashes and blocking bugs | none |
 
 These targets are proposals, to confirm or change at the #31 review; they live at the top of `metrics.py`. `metrics.py --build <build> --check` exits with 1 until every one passes. Passing them does not decide the release by itself: #31 also reviews what the panel wrote, and records the decision.
+
+### Blind tests
+
+The panel's comparisons with their own chains, and the team's comparisons between builds, run as ABX tests with `cirrus-cli blind` ([listening.md](../listening.md)). Note the result of each in the iteration notes.
 
 ### Listening test set
 
