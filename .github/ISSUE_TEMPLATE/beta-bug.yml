@@ -1,0 +1,79 @@
+name: Beta bug report
+description: Something broke or behaved wrongly in a Cirrus beta.
+title: "[Beta bug] "
+labels: ["beta", "bug"]
+body:
+  - type: input
+    id: build
+    attributes:
+      label: Build
+      description: The version in the plugin's header, for example 0.1.0-beta.1.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Blocks work (crash, corrupted audio, wrong delivery verdict)
+        - Has a workaround
+        - Cosmetic
+    validations:
+      required: true
+  - type: checkboxes
+    id: crash
+    attributes:
+      label: Crash
+      options:
+        - label: Cirrus or the host crashed or hung
+  - type: dropdown
+    id: host
+    attributes:
+      label: Host
+      options:
+        - Logic Pro
+        - Ableton Live
+        - Cubase or Nuendo
+        - REAPER
+        - FL Studio
+        - Studio One
+        - Bitwig Studio
+        - Pro Tools (no AAX yet)
+        - cirrus-cli
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Format
+      options:
+        - VST3
+        - AU
+        - CLAP
+        - Standalone
+        - Not a plugin (cirrus-cli)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Computer and OS
+    validations:
+      required: true
+  - type: input
+    id: audio
+    attributes:
+      label: Sample rate and buffer size
+      placeholder: 48 kHz, 256 samples
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Settings, destination and what you did. A delivery report (JSON) or a host crash log helps; never attach audio you do not have the right to share.

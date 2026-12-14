@@ -228,6 +228,9 @@ jobs:
       - name: Check golden files are up to date
         run: uv run python -m cirrus_ref.golden --check
 
+      - name: Test the beta metrics script (#27)
+        run: uv run pytest -q ../tools/beta -p no:cacheprovider
+
   sanitizers:
     name: Sanitizer (${{ matrix.name }})
     runs-on: ubuntu-24.04
