@@ -77,6 +77,7 @@ TEST_CASE ("Dither matches the Python reference bit for bit", "[dither][golden]"
         for (std::size_t ch = 0; ch < 2; ++ch)
             for (std::size_t i = 0; i < y[ch].size(); ++i)
                 mismatches += y[ch][i] != expected[ch][i];
+        cirrus::test::goldenDelta (c.name, cirrus::test::maxAbsDifference (y, expected), 0.0);
         CHECK (mismatches == 0);
     }
 }

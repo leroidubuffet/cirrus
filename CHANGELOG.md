@@ -25,3 +25,4 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 - `cirrus-cli`, the offline renderer and golden-file runner (#11).
 - Python reference implementation and golden files (#12).
 - VST3, AU, CLAP and Standalone builds validated in CI with pluginval, auval and clap-validator.
+- CI metrics on every run, with a trend across runs: conformance, true-peak error and gate, load, callback times, golden deltas and the aliasing of every nonlinear module, measured on the C++ with `cirrus-cli aliasing` (#14).

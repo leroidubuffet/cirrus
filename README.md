@@ -37,6 +37,8 @@ Plugins are written to `build/plugin/Cirrus_artefacts/Release/` in VST3, AU, CLA
 
 Plugin IDs are recorded in [`docs/plugin-ids.md`](docs/plugin-ids.md).
 
+Every CI run measures conformance, true-peak behaviour, load, aliasing and golden deltas on each platform and keeps a trend across runs; see [`docs/metrics.md`](docs/metrics.md).
+
 Releases are built by `.github/workflows/release.yml` from a version tag; [`docs/releasing.md`](docs/releasing.md) explains how to cut one, and [`CHANGELOG.md`](CHANGELOG.md) lists what changed.
 
 ## License

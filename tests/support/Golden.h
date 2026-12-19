@@ -4,7 +4,11 @@
 // Format: raw little-endian float32, planar (all of channel 0, then channel 1, ...).
 
 #include <bit>
+#include <cmath>
 #include <cstddef>
+#include <cstdio>
+#include <cstdlib>
+#include <algorithm>
 #include <fstream>
 #include <stdexcept>
 #include <string>
@@ -57,5 +61,41 @@ inline GoldenAudio loadGolden (const std::string& name, int numChannels)
         out.channels.emplace_back (all.begin() + (std::ptrdiff_t) (c * frames),
                                    all.begin() + (std::ptrdiff_t) ((c + 1) * frames));
     return out;
+}
+
+/** Returns delta, the largest difference between an output and its golden file, and records it
+    for the CI metrics export (#14): when CIRRUS_GOLDEN_DELTAS names a file, appends one JSON line
+    {"golden", "max_abs_diff", "tolerance"}. Tests compare the returned value as before. */
+inline double goldenDelta (const std::string& name, double delta, double tolerance)
+{
+    if (const char* path = std::getenv ("CIRRUS_GOLDEN_DELTAS"); path != nullptr && *path != 0)
+    {
+        char line[512];
+        const int n = std::snprintf (line, sizeof (line), "{\"golden\": \"%s\", \"max_abs_diff\": %.9g, \"tolerance\": %.9g}\n",
+                                     name.c_str(), std::isfinite (delta) ? delta : 1e300, tolerance);
+        // One write per line, appended: test executables run one after another under CTest.
+        if (std::FILE* f = std::fopen (path, "ab"); f != nullptr && n > 0)
+        {
+            std::fwrite (line, 1, (std::size_t) std::min (n, (int) sizeof (line) - 1), f);
+            std::fclose (f);
+        }
+    }
+    return delta;
+}
+
+/** Largest absolute difference between two planar signals of the same shape. */
+inline double maxAbsDifference (const std::vector<std::vector<float>>& a, const std::vector<std::vector<float>>& b)
+{
+    if (a.size() != b.size())
+        return INFINITY;
+    double worst = 0.0;
+    for (std::size_t c = 0; c < a.size(); ++c)
+    {
+        if (a[c].size() != b[c].size())
+            return INFINITY;
+        for (std::size_t i = 0; i < a[c].size(); ++i)
+            worst = std::max (worst, std::abs ((double) a[c][i] - (double) b[c][i]));
+    }
+    return worst;
 }
 } // namespace cirrus::test

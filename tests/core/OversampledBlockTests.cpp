@@ -92,8 +92,8 @@ TEST_CASE ("Oversampled block matches the Python reference", "[oversampling][gol
     const auto expectedRoundTrip = cirrus::test::loadGolden (base + "_round_trip", 1).channels[0];
     REQUIRE (up.size() == expectedUp.size());
     REQUIRE (roundTrip.size() == expectedRoundTrip.size());
-    CHECK (maxAbsDiff (up, expectedUp) < 1e-6);
-    CHECK (maxAbsDiff (roundTrip, expectedRoundTrip) < 1e-6);
+    CHECK (cirrus::test::goldenDelta (base + "_up", maxAbsDiff (up, expectedUp), 1e-6) < 1e-6);
+    CHECK (cirrus::test::goldenDelta (base + "_round_trip", maxAbsDiff (roundTrip, expectedRoundTrip), 1e-6) < 1e-6);
 }
 
 TEST_CASE ("Linear-phase round trip is a pure delay of the reported latency", "[oversampling]")

@@ -98,7 +98,7 @@ TEST_CASE ("Limiter matches the Python reference", "[limiter][golden]")
         for (std::size_t ch = 0; ch < 2; ++ch)
             for (std::size_t i = 0; i < x[ch].size(); ++i)
                 worst = std::max (worst, std::abs ((double) x[ch][i] - (double) expected.channels[ch][i]));
-        CHECK (worst < 1e-6);
+        CHECK (cirrus::test::goldenDelta (c.name, worst, 1e-6) < 1e-6);
     }
 }
 

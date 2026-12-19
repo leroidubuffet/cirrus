@@ -59,8 +59,8 @@ TEST_CASE ("Clipper matches the Python reference", "[clipper][golden]")
     const auto expectedHard = cirrus::test::loadGolden ("clipper/hard", 1).channels[0];
     const auto expectedSoft = cirrus::test::loadGolden ("clipper/soft", 1).channels[0];
     REQUIRE (hard.size() == expectedHard.size());
-    CHECK (maxAbsDiff (hard, expectedHard) < 1e-6);
-    CHECK (maxAbsDiff (soft, expectedSoft) < 1e-6);
+    CHECK (cirrus::test::goldenDelta ("clipper/hard", maxAbsDiff (hard, expectedHard), 1e-6) < 1e-6);
+    CHECK (cirrus::test::goldenDelta ("clipper/soft", maxAbsDiff (soft, expectedSoft), 1e-6) < 1e-6);
 }
 
 TEST_CASE ("Clipper inside the oversampled block matches the Python reference", "[clipper][golden]")
@@ -83,8 +83,8 @@ TEST_CASE ("Clipper inside the oversampled block matches the Python reference", 
         block.process (io, std::min (500, 4096 - start), [&] (float* const* os, int ch, int n) { clipper.process (os, ch, n); });
     }
     const auto expected = cirrus::test::loadGolden ("clipper/hard_in_block_48000", 2);
-    CHECK (maxAbsDiff (l, expected.channels[0]) < 1e-6);
-    CHECK (maxAbsDiff (r, expected.channels[1]) < 1e-6);
+    CHECK (cirrus::test::goldenDelta ("clipper/hard_in_block_48000", std::max (maxAbsDiff (l, expected.channels[0]), maxAbsDiff (r, expected.channels[1])), 1e-6)
+           < 1e-6);
 }
 
 TEST_CASE ("Clipper output never exceeds the ceiling", "[clipper]")
