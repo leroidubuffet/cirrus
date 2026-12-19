@@ -91,7 +91,7 @@ TEST_CASE ("True-peak limiter matches the Python reference", "[truepeak][golden]
         lim.setSettings (c.settings);
         auto x = goldenInput (c.rate);
         run (lim, x, 512);
-        CHECK (maxDiff (x, cirrus::test::loadGolden (c.name, 2).channels) < 1e-6);
+        CHECK (cirrus::test::goldenDelta (c.name, maxDiff (x, cirrus::test::loadGolden (c.name, 2).channels), 1e-6) < 1e-6);
     }
 }
 
@@ -104,7 +104,8 @@ TEST_CASE ("Safety stage matches the Python reference", "[truepeak][golden]")
     CHECK (safety.latencySamples() == 72);
     auto x = goldenInput (48000);
     run (safety, x, 300);
-    CHECK (maxDiff (x, cirrus::test::loadGolden ("true_peak/safety_48000", 2).channels) < 1e-6);
+    CHECK (cirrus::test::goldenDelta ("true_peak/safety_48000", maxDiff (x, cirrus::test::loadGolden ("true_peak/safety_48000", 2).channels), 1e-6)
+           < 1e-6);
 }
 
 TEST_CASE ("True-peak limiter latency", "[truepeak]")

@@ -1,5 +1,6 @@
 // cirrus-cli: run the Cirrus DSP core offline on WAV files (issue #11).
 
+#include "Aliasing.h"
 #include "Bench.h"
 #include "Blind.h"
 #include "CodecCheck.h"
@@ -76,6 +77,10 @@ Usage:
       48 kHz. With --check, exit code 1
       over budget (docs/performance.md); --margin X multiplies the budgets
       for shared machines.
+  cirrus-cli aliasing [--check] [--json-out F] [--markdown-out F]
+      The worst alias each nonlinear module makes for a sine 7 dB over its
+      ceiling at 1, 5 and 9 kHz (docs/metrics.md). --check fails (exit 1)
+      if a module is worse than its limit.
   cirrus-cli modules
       List the modules render can run.
   cirrus-cli blind make <a.wav> <b.wav> <dir> [--trials N] [--start S]
@@ -128,6 +133,8 @@ int main (int argc, char** argv)
             return deliveryReport (args);
         if (command == "codec")
             return codecCheck (args);
+        if (command == "aliasing")
+            return aliasing (args);
         if (command == "modules")
             return modules (args);
         if (command == "version")

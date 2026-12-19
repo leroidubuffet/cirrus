@@ -132,6 +132,10 @@ if(TARGET cirrus_cli)
     set_tests_properties(cli_deliver_quiet_master_passes cli_deliver_hot_master_fails
         PROPERTIES FIXTURES_REQUIRED cli_delivery_sines)
 
+    # Aliasing of every nonlinear module stays under its limit (issues #14 and #39). The command
+    # checks its own analysis first, so a broken FFT cannot pass.
+    add_test(NAME cli_aliasing COMMAND ${cli} aliasing --check)
+
     # M1 gate (issue #28): the true-peak ceiling holds on the stress suite at every rate...
     add_test(NAME truepeak_gate COMMAND ${cli} truepeak-gate --no-codecs)
     set_tests_properties(truepeak_gate PROPERTIES LABELS conformance)
