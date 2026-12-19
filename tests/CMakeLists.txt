@@ -157,6 +157,12 @@ if(TARGET cirrus_cli)
     add_test(NAME cli_bench COMMAND ${cli} bench --seconds 2)
     set_tests_properties(cli_bench PROPERTIES LABELS perf RUN_SERIAL TRUE)
 
+    # Blind ABX kit (issue #27): matching, the key, and scoring.
+    add_test(NAME cli_blind_abx
+        COMMAND ${CMAKE_COMMAND} -DCLI=${cli} -DA_WAV=${work}/program_48000.wav -DB_WAV=${work}/noise_48000.wav
+                -DWORK=${work} -P ${CMAKE_CURRENT_SOURCE_DIR}/cli/BlindTest.cmake)
+    set_tests_properties(cli_blind_abx PROPERTIES FIXTURES_REQUIRED "cli_noise;cli_program_48000")
+
     # The checks must fail when they should.
     add_test(NAME cli_generate_noise COMMAND ${cli} generate noise ${work}/noise_48000.wav --seconds 20 --level -20)
     set_tests_properties(cli_generate_noise PROPERTIES FIXTURES_SETUP cli_noise)
