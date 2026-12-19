@@ -2,6 +2,8 @@
 
 add_executable(cirrus_cli
     src/main.cpp
+    src/Aliasing.cpp
+    src/Aliasing.h
     src/Bench.cpp
     src/Bench.h
     src/Blind.cpp
@@ -15,6 +17,8 @@ add_executable(cirrus_cli
     src/DeliveryReport.cpp
     src/DeliveryReport.h
     src/Json.h
+    src/Modules.cpp
+    src/Modules.h
     src/TruePeakError.cpp
     src/TruePeakError.h
     src/TruePeakGate.cpp

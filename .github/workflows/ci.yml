@@ -80,6 +80,9 @@ jobs:
 
       - name: Unit tests
         run: ctest --test-dir build -C Release --output-on-failure
+        env:
+          # Each golden comparison appends its largest difference here (#14).
+          CIRRUS_GOLDEN_DELTAS: ${{ github.workspace }}/golden-deltas.jsonl
 
       - name: EBU loudness conformance (M0 gate, #16) and true-peak error (#50)
         # Cases synthesized from EBU Tech 3341 and 3342. The official EBU files are
@@ -112,6 +115,33 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
           "$cli" bench --check --margin 4 --json-out bench.json --markdown-out "$GITHUB_STEP_SUMMARY"
 
+      - name: Aliasing (#14, #39)
+        # The worst alias of every nonlinear module, measured on the shipped C++ (docs/metrics.md).
+        shell: bash
+        run: |
+          cli=build/tools/cli/cirrus-cli
+          if [ "$RUNNER_OS" = Windows ]; then cli=build/tools/cli/Release/cirrus-cli.exe; fi
+          "$cli" aliasing --check --json-out aliasing.json --markdown-out "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: "3.12"
+
+      - name: Collect metrics (#14)
+        # Runs even when a gate failed, so the trend shows the failing run too.
+        if: always()
+        run: python tools/metrics/collect.py --platform "${{ matrix.name }}" --out metrics.json
+
+      - name: Upload metrics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metrics-${{ matrix.os }}
+          path: metrics.json
+          if-no-files-found: ignore
+          retention-days: 90
+
       - name: Upload conformance results
         if: always()
         uses: actions/upload-artifact@v4
@@ -122,6 +152,8 @@ jobs:
             truepeak-error-*.json
             truepeak-gate.json
             bench.json
+            aliasing.json
+            golden-deltas.jsonl
           if-no-files-found: ignore
           retention-days: 90
 
@@ -230,6 +262,66 @@ jobs:
 
       - name: Test the beta metrics script (#27)
         run: uv run pytest -q ../tools/beta -p no:cacheprovider
+
+      - name: Test the CI metrics scripts (#14)
+        run: uv run pytest -q ../tools/metrics -p no:cacheprovider
+
+  trend:
+    # The history of every metric on main (#14). Each main run downloads the history the last
+    # one left, adds its own metrics and uploads it again with the trend page, so the history
+    # outlives the 90-day artifact retention. A pull request is compared with the newest entry.
+    name: Metrics trend
+    needs: build
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download this run's metrics
+        uses: actions/download-artifact@v4
+        with:
+          pattern: metrics-*
+          path: metrics
+
+      - name: Download the history from main
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=metrics-history&per_page=50" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")][0].workflow_run.id // empty')
+          if [ -n "$id" ]; then
+            gh run download "$id" -n metrics-history -D previous
+          else
+            echo "No history yet: this run starts it."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Update the history and draw the trend (main)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p history
+          prev=(); [ -f previous/history.json ] && prev=(--history previous/history.json)
+          python3 tools/metrics/trend.py update ${prev[@]+"${prev[@]}"} --add metrics/*/metrics.json --out history/history.json
+          python3 tools/metrics/trend.py render --history history/history.json --html history/trend.html \
+            --markdown-out "$GITHUB_STEP_SUMMARY"
+
+      - name: Compare with main (pull request)
+        if: github.event_name != 'push'
+        run: |
+          prev=(); [ -f previous/history.json ] && prev=(--history previous/history.json)
+          python3 tools/metrics/trend.py render ${prev[@]+"${prev[@]}"} --compare metrics/*/metrics.json \
+            --markdown-out "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the history and trend page
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: metrics-history
+          path: history
+          retention-days: 90
 
   sanitizers:
     name: Sanitizer (${{ matrix.name }})

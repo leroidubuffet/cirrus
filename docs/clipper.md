@@ -28,7 +28,7 @@ A sine 7 dB over a −1 dBFS ceiling (amplitude 2.0) at 48 kHz, through the line
 | 5 kHz | −33.4 dB | −56.3 dB | **−81.3 dB** | −104.5 dB |
 | 9 kHz | −21.6 dB | −49.4 dB | **−71.7 dB** | −89.6 dB |
 
-ADAA gains 19 to 25 dB over oversampling alone. Python tests hold the hard-clip column to these levels (−100, −80 and −70 dB) and require at least 20 dB of improvement at 5 kHz.
+ADAA gains 19 to 25 dB over oversampling alone. Python tests hold the hard-clip column to these levels (−100, −80 and −70 dB) and require at least 20 dB of improvement at 5 kHz. `cirrus-cli aliasing` measures the C++ clipper the same way on every CI run and holds it to the same levels ([metrics.md](metrics.md)).
 
 ## What the clipper does not guarantee
 

@@ -72,13 +72,15 @@ void checkSeries (const std::vector<double>& actual, const std::string& golden, 
     const auto expected = cirrus::test::loadGolden (golden, 1).channels[0];
     REQUIRE (actual.size() == expected.size());
     int mismatches = 0;
-    double worst = 0.0;
+    double worst = 0.0;  // over finite pairs; a mismatched infinity counts as a mismatch
     for (std::size_t i = 0; i < actual.size(); ++i)
+    {
         if (! close (actual[i], expected[i], tol))
-        {
             ++mismatches;
+        if (std::isfinite (actual[i]) && std::isfinite (expected[i]))
             worst = std::max (worst, std::abs (actual[i] - expected[i]));
-        }
+    }
+    cirrus::test::goldenDelta (golden, mismatches == 0 ? worst : INFINITY, tol);
     INFO (golden << ": worst difference " << worst);
     CHECK (mismatches == 0);
 }
