@@ -266,6 +266,9 @@ jobs:
       - name: Test the CI metrics scripts (#14)
         run: uv run pytest -q ../tools/metrics -p no:cacheprovider
 
+      - name: Test the listening set checker (#15)
+        run: uv run pytest -q ../tools/listening -p no:cacheprovider
+
   trend:
     # The history of every metric on main (#14). Each main run downloads the history the last
     # one left, adds its own metrics and uploads it again with the trend page, so the history
