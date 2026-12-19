@@ -1,6 +1,6 @@
 # tools
 
-Offline tools. They link `core/`, `codec/` and `delivery/` directly, never JUCE (ADR 0005). The benchmark (`bench`) and the ABX listening tool (`blind`, [docs/listening.md](../docs/listening.md)) are cirrus-cli commands. `metrics/` holds the scripts that collect CI measurements and draw their trend ([docs/metrics.md](../docs/metrics.md)).
+Offline tools. They link `core/`, `codec/` and `delivery/` directly, never JUCE (ADR 0005). The benchmark (`bench`) and the ABX listening tool (`blind`, [docs/listening.md](../docs/listening.md)) are cirrus-cli commands. `metrics/` holds the scripts that collect CI measurements and draw their trend ([docs/metrics.md](../docs/metrics.md)). `listening/` holds the listening test set's example manifest and its checker ([docs/listening.md](../docs/listening.md)).
 
 ## cirrus-cli
 

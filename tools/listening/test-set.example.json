@@ -1,0 +1,309 @@
+{
+  "schema": 1,
+  "name": "Cirrus listening set (example: replace each slot with a real track)",
+  "tracks": [
+    {
+      "id": "drum-break",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "drum-break.wav",
+      "categories": [
+        "transients"
+      ],
+      "listen_for": "Snare and kick attacks: are they softer or smeared in one version?",
+      "excerpt": {
+        "start": 60,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "acoustic-percussion",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "acoustic-percussion.wav",
+      "categories": [
+        "transients",
+        "sparse"
+      ],
+      "listen_for": "Hand percussion in a quiet room: pumping between hits, room tail",
+      "excerpt": {
+        "start": 30,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 96000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "sub-bass-electronic",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "sub-bass-electronic.wav",
+      "categories": [
+        "low-end",
+        "dense"
+      ],
+      "listen_for": "Sub bass under a loud mix: distortion, low end pulling the gain",
+      "excerpt": {
+        "start": 75,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "kick-and-bass-rock",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "kick-and-bass-rock.wav",
+      "categories": [
+        "low-end",
+        "transients"
+      ],
+      "listen_for": "Kick and bass locked together: does the kick lose its punch?",
+      "excerpt": {
+        "start": 40,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 48000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "sibilant-vocal",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "sibilant-vocal.wav",
+      "categories": [
+        "high-frequency",
+        "sparse"
+      ],
+      "listen_for": "S and T sounds: harshness, splatter on sibilants",
+      "excerpt": {
+        "start": 50,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "cymbals-jazz",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "cymbals-jazz.wav",
+      "categories": [
+        "high-frequency",
+        "dynamic"
+      ],
+      "listen_for": "Ride and crash decay: grain, aliasing, shortened tails",
+      "excerpt": {
+        "start": 90,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 96000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "solo-piano",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "solo-piano.wav",
+      "categories": [
+        "sparse",
+        "dynamic"
+      ],
+      "listen_for": "Sustained notes and quiet passages: pumping, noise, colour",
+      "excerpt": {
+        "start": 120,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 96000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "voice-and-guitar",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "voice-and-guitar.wav",
+      "categories": [
+        "sparse",
+        "stereo"
+      ],
+      "listen_for": "A close voice: any change of tone or size",
+      "excerpt": {
+        "start": 30,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "dense-rock",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "dense-rock.wav",
+      "categories": [
+        "dense",
+        "high-frequency"
+      ],
+      "listen_for": "Wall of guitars: does the mix close up or get harsher when pushed?",
+      "excerpt": {
+        "start": 70,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "edm-drop",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "edm-drop.wav",
+      "categories": [
+        "dense",
+        "low-end",
+        "transients"
+      ],
+      "listen_for": "A drop at full loudness: what the last dB costs",
+      "excerpt": {
+        "start": 95,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 48000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "wide-stereo-mix",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "wide-stereo-mix.wav",
+      "categories": [
+        "stereo"
+      ],
+      "listen_for": "Wide pads and panned parts: image width and placement",
+      "excerpt": {
+        "start": 20,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 48000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "phase-heavy-mix",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "phase-heavy-mix.wav",
+      "categories": [
+        "stereo",
+        "low-end"
+      ],
+      "listen_for": "Out-of-phase content and stereo bass: mono collapse, image shift",
+      "excerpt": {
+        "start": 45,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "orchestral",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "orchestral.wav",
+      "categories": [
+        "dynamic",
+        "sparse"
+      ],
+      "listen_for": "Wide loudness range: level riding across loud and quiet sections",
+      "excerpt": {
+        "start": 180,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 96000,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "pre-clipped-master",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "pre-clipped-master.wav",
+      "categories": [
+        "torture",
+        "dense"
+      ],
+      "listen_for": "A master already clipped hard: does limiting make it worse?",
+      "excerpt": {
+        "start": 30,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "intersample-overs",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "intersample-overs.wav",
+      "categories": [
+        "torture",
+        "high-frequency"
+      ],
+      "listen_for": "Bright material with inter-sample peaks: overs and their cost",
+      "excerpt": {
+        "start": 60,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 44100,
+      "channels": 2,
+      "sha256": null
+    },
+    {
+      "id": "near-nyquist",
+      "title": "<title>",
+      "artist": "<artist>",
+      "file": "near-nyquist.wav",
+      "categories": [
+        "torture",
+        "high-frequency"
+      ],
+      "listen_for": "Content up to 20 kHz and above: aliasing folding into the audible band",
+      "excerpt": {
+        "start": 20,
+        "seconds": 20
+      },
+      "licence": "<who owns it and on what terms you may use it in tests>",
+      "sample_rate": 96000,
+      "channels": 2,
+      "sha256": null
+    }
+  ]
+}

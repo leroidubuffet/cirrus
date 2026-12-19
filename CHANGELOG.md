@@ -18,6 +18,7 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 - Release pipeline: installers for macOS and Windows, source archive and notes; beta and stable channels with build-time feature flags (#26).
 - Closed beta: session and bug report forms, a tester guide and beta metrics (#27).
 - `cirrus-cli blind`: blind, loudness-matched ABX tests between any two renders (#27).
+- Listening test set: a manifest format with the categories a set must cover, a checker for the manifest and its audio, and a listening log template (#15).
 
 ### Foundations (M0)
 

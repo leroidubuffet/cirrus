@@ -2,6 +2,51 @@
 
 The plan makes ears a release gate: a module is done only when it passes a blind, loudness-matched listening review, and the beta panel (#27) compares Cirrus with the chains they already trust. `cirrus-cli blind` prepares and scores those comparisons as ABX tests. It works on files, offline, so a listener can use any player or DAW, and the person running the test never needs to be in the room.
 
+## The test set
+
+Module reviews use a fixed set of 15 to 20 masters, so results from different builds and listeners can be compared. You choose the tracks; the repository holds only the format and the checker, never the audio, because each track is licensed on its own terms.
+
+The set is described by a manifest, a JSON file kept next to the audio. [`tools/listening/test-set.example.json`](../tools/listening/test-set.example.json) has a slot for each kind of material the set must cover; replace each slot's title, artist and licence with a real track, or add your own. Each track records:
+- its file, sample rate and channels;
+- its categories;
+- what to listen for;
+- the excerpt that tests use;
+- its licence;
+- a sha256 of the file.
+
+The categories, and what each one exposes:
+
+| Category | Material | What it shows |
+|---|---|---|
+| `transients` | sharp drums and percussion | smeared attacks, limiter pumping |
+| `low-end` | sub bass, kick and bass together | bass distortion, gain pulled by the low end |
+| `high-frequency` | sibilant vocals, cymbals, bright synths | aliasing, harshness, inter-sample peaks |
+| `sparse` | solo voice, piano or acoustic | noise, pumping and colour, which dense mixes hide |
+| `dense` | loud, dense mixes | what the last dB of loudness costs |
+| `stereo` | wide or phase-heavy mixes | image changes, mono problems |
+| `dynamic` | wide loudness range | level riding over long spans |
+| `torture` | pre-clipped masters, inter-sample overs, near-Nyquist content | where processors break |
+
+`tools/listening/check_set.py` checks that the set is complete:
+- it has 15 to 20 tracks;
+- every category is covered;
+- at least 3 tracks are torture material;
+- at least one track is at 44.1 kHz and one at 88.2 kHz or higher.
+
+With `--audio DIR` it also checks every file: present, a WAV of the stated rate and channels, long enough for its excerpt, and unchanged since its hash was recorded. It refuses an audio folder inside any git working tree, so licensed audio cannot end up committed by accident.
+
+```sh
+python3 tools/listening/check_set.py ~/cirrus-set/set.json --draft            # while assembling it
+python3 tools/listening/check_set.py ~/cirrus-set/set.json --audio ~/cirrus-set --write-hashes
+python3 tools/listening/check_set.py ~/cirrus-set/set.json --audio ~/cirrus-set
+```
+
+Render every track with A and B into two folders, each file named after its track id, and the checker prints a `blind make` command per track at its excerpt:
+
+```sh
+python3 tools/listening/check_set.py ~/cirrus-set/set.json --blind-commands renders/a renders/b tests
+```
+
 ## What to compare
 
 Any two renders of the same material at the same sample rate and channel count:
@@ -65,4 +110,4 @@ What counts as a pass for a module:
 - the module is not reliably told apart from the earlier build, or from the reference chain, on the fixed test set;
 - or, when it is, the panel prefers it.
 
-Record each test with the builds, the material and the result in the iteration notes. Beta testers can add theirs to the session report's free-text fields.
+Record each session in a copy of [listening-log-template.md](listening-log-template.md): what was compared, the builds and the exact test set, each listener's monitoring, and for every track and listener the score, p and preference. Keep the `blind score --json` output with it. Beta testers can add their results to the session report's free-text fields.
