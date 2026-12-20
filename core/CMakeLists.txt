@@ -2,9 +2,11 @@ add_library(cirrus_core STATIC
     src/Chain.cpp
     src/Clipper.cpp
     src/Compressor.cpp
+    src/Crossover.cpp
     src/DelayLine.cpp
     src/Dither.cpp
     src/Limiter.cpp
+    src/MultibandCompressor.cpp
     src/LoudnessMeter.cpp
     src/OversampledBlock.cpp
     src/Playback.cpp
@@ -15,9 +17,11 @@ add_library(cirrus_core STATIC
     include/cirrus/core/Chain.h
     include/cirrus/core/Clipper.h
     include/cirrus/core/Compressor.h
+    include/cirrus/core/Crossover.h
     include/cirrus/core/DelayLine.h
     include/cirrus/core/Dither.h
     include/cirrus/core/Limiter.h
+    include/cirrus/core/MultibandCompressor.h
     include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/OversampledBlock.h
     include/cirrus/core/Playback.h

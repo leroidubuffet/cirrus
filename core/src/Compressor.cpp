@@ -103,6 +103,17 @@ void Compressor::reset() noexcept
 
 void Compressor::process (float* const* channels, int numChannels, int numSamples) noexcept
 {
+    processSamples (channels, numChannels, numSamples);
+}
+
+void Compressor::process (double* const* channels, int numChannels, int numSamples) noexcept
+{
+    processSamples (channels, numChannels, numSamples);
+}
+
+template <typename Sample>
+void Compressor::processSamples (Sample* const* channels, int numChannels, int numSamples) noexcept
+{
     const int nch = std::min (numChannels, numChannels_);
     const double threshold = settings_.thresholdDb, ratio = settings_.ratio, knee = settings_.kneeDb;
     const double adaptive = settings_.adaptive;
@@ -129,7 +140,7 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         {
             // Mute the frame; the detectors and filters stay where they were.
             for (int ch = 0; ch < nch; ++ch)
-                channels[ch][i] = 0.0f;
+                channels[ch][i] = Sample (0);
             deepest = std::max (deepest, std::max (fast_, adaptive * slow_));
             continue;
         }
@@ -173,7 +184,7 @@ void Compressor::process (float* const* channels, int numChannels, int numSample
         const double g = std::pow (10.0, (makeup_ - r) / 20.0);
         const double scale = (1.0 - mix_) + mix_ * g;
         for (int ch = 0; ch < nch; ++ch)
-            channels[ch][i] = (float) ((double) channels[ch][i] * scale);
+            channels[ch][i] = (Sample) ((double) channels[ch][i] * scale);
     }
     lastReductionDb_ = -deepest;
 }

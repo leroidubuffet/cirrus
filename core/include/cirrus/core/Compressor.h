@@ -61,11 +61,16 @@ public:
     static double reductionDb (double levelDb, double thresholdDb, double ratio, double kneeDb) noexcept;
 
     void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
+    /** The same in double precision, for audio that stays in double, such as crossover bands. */
+    void process (double* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
 
     /** The deepest reduction during the last process() call, in dB (0 or less), for meters. */
     double gainReductionDb() const noexcept { return lastReductionDb_; }
 
 private:
+    template <typename Sample>
+    void processSamples (Sample* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
+
     double sampleRate_ = 48000.0;
     int numChannels_ = 0;
     CompressorSettings settings_;
