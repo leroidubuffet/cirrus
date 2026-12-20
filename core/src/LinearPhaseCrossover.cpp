@@ -42,6 +42,7 @@ void LinearPhaseCrossover::prepare (double sampleRate, int numChannels)
 
 void LinearPhaseCrossover::setBands (int numBands, const std::array<double, maxFilters>& frequencies) noexcept
 {
+    const auto previous = target_;
     target_ = frequencies;
     if (numBands != numBands_)
     {
@@ -49,6 +50,8 @@ void LinearPhaseCrossover::setBands (int numBands, const std::array<double, maxF
         reset();
         return;
     }
+    if (target_ == previous)
+        return;  // the same frequencies again leave a glide under way alone
     bool moving = false;
     for (std::size_t f = 0; f < target_.size(); ++f)
     {

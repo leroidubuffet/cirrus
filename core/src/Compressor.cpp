@@ -50,6 +50,7 @@ void Compressor::setSettings (const CompressorSettings& s) noexcept
     settings_.attackMs = std::clamp (s.attackMs, 0.1, 300.0);
     settings_.releaseMs = std::clamp (s.releaseMs, 5.0, 5000.0);
     settings_.adaptive = std::clamp (s.adaptive, 0.0, 1.0);
+    const double previousMakeup = settings_.makeupDb, previousMix = settings_.mix;
     settings_.makeupDb = std::clamp (s.makeupDb, -12.0, 24.0);
     settings_.mix = std::clamp (s.mix, 0.0, 1.0);
     // Off under 20 Hz; never above a quarter of the rate, where the bilinear design stays sane.
@@ -66,8 +67,10 @@ void Compressor::setSettings (const CompressorSettings& s) noexcept
     if (rms_ != wasRms)
         std::fill (meanSquare_.begin(), meanSquare_.end(), 0.0);
 
-    // A linear ramp from where makeup and mix are now to the new settings.
-    if (makeup_ != settings_.makeupDb || mix_ != settings_.mix)
+    // A linear ramp from where makeup and mix are now to new settings. The same settings again
+    // leave a ramp under way alone, so a host that sends them every block still reaches them.
+    const bool retarget = settings_.makeupDb != previousMakeup || settings_.mix != previousMix;
+    if (retarget && (makeup_ != settings_.makeupDb || mix_ != settings_.mix))
     {
         makeupStep_ = (settings_.makeupDb - makeup_) / rampLength_;
         mixStep_ = (settings_.mix - mix_) / rampLength_;

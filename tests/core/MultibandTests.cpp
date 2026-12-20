@@ -496,3 +496,37 @@ TEST_CASE ("Linear-phase multiband mutes non-finite frames when they come out", 
     CHECK (x[1][at] == 0.0f);
     CHECK (x[0][at + 1] != 0.0f);
 }
+
+TEST_CASE ("Crossover: sending the same frequencies again changes nothing", "[multiband]")
+{
+    // A host may send settings every block; that must not restart a glide.
+    for (auto phase : { CrossoverPhase::minimum, CrossoverPhase::linear })
+    {
+        auto s = neutral (3, { 150.0, 2500.0, 8000.0 });
+        s.bands[0] = band (-30.0, 4.0);
+        MultibandCompressor once, repeated;
+        for (auto* m : { &once, &repeated })
+        {
+            m->prepare (48000.0, 2, phase);
+            m->setSettings (s);
+            m->reset();
+        }
+        s.crossoverHz = { 300.0, 4000.0, 8000.0 };
+        once.setSettings (s);
+        auto a = programFrom (48000, 0, 1);
+        auto b = a;
+        std::vector<float*> pa (2), pb (2);
+        for (int start = 0; start < 48000; start += 64)
+        {
+            repeated.setSettings (s);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                pa[(std::size_t) ch] = a[(std::size_t) ch].data() + start;
+                pb[(std::size_t) ch] = b[(std::size_t) ch].data() + start;
+            }
+            once.process (pa.data(), 2, 64);
+            repeated.process (pb.data(), 2, 64);
+        }
+        CHECK (a == b);
+    }
+}

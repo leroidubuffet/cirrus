@@ -62,6 +62,7 @@ void Crossover::setBands (int numBands, const std::array<double, maxBands - 1>& 
 {
     const int bands = std::clamp (numBands, 1, maxBands);
     const double top = std::min (20000.0, 0.45 * sampleRate_);
+    const auto previous = target_;
     double floor = 20.0;
     for (std::size_t k = 0; k < target_.size(); ++k)
     {
@@ -76,6 +77,9 @@ void Crossover::setBands (int numBands, const std::array<double, maxBands - 1>& 
         reset();
         return;
     }
+    // Only new frequencies start a glide; the same ones again leave a glide under way alone.
+    if (target_ == previous)
+        return;
     bool moving = false;
     for (std::size_t k = 0; k < target_.size(); ++k)
     {

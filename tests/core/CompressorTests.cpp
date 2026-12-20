@@ -324,3 +324,34 @@ TEST_CASE ("Compressor clamps settings and rejects bad arguments", "[compressor]
     CHECK_THROWS_AS (c.prepare (48000.0, 0), std::invalid_argument);
     CHECK_THROWS_AS (c.prepare (48000.0, 65), std::invalid_argument);
 }
+
+TEST_CASE ("Compressor: sending the same settings again changes nothing", "[compressor]")
+{
+    // A host may send settings every block; that must not restart the makeup and mix ramp.
+    auto s = settings (-24.0, 4.0);
+    Compressor once, repeated;
+    for (auto* c : { &once, &repeated })
+    {
+        c->prepare (48000.0, 2);
+        c->setSettings (s);
+        c->reset();
+    }
+    s.makeupDb = 6.0;
+    s.mix = 0.5;
+    once.setSettings (s);
+    auto a = compressorInput (48000);
+    auto b = a;
+    std::vector<float*> pa (2), pb (2);
+    for (int start = 0; start < 48000; start += 64)
+    {
+        repeated.setSettings (s);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            pa[(std::size_t) ch] = a[(std::size_t) ch].data() + start;
+            pb[(std::size_t) ch] = b[(std::size_t) ch].data() + start;
+        }
+        once.process (pa.data(), 2, 64);
+        repeated.process (pb.data(), 2, 64);
+    }
+    CHECK (a == b);
+}
