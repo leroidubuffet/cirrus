@@ -3,6 +3,7 @@
 #include <cirrus/core/Chain.h>
 #include <cirrus/core/Clipper.h>
 #include <cirrus/core/Compressor.h>
+#include <cirrus/core/Equalizer.h>
 #include <cirrus/core/Limiter.h>
 #include <cirrus/core/MultibandCompressor.h>
 #include <cirrus/core/OversampledBlock.h>
@@ -70,6 +71,14 @@ std::map<std::string, Module> makeModules()
     fast.rmsMs = 0.0;
     core::CompressorSettings peak;
     peak.rmsMs = 0.0;
+    // A gentle mastering curve, so the EQ can be rendered from the command line.
+    core::EqSettings curve;
+    curve.bands[0] = { true, core::EqKind::highPass, 25.0, 0.0, 0.7071, core::EqPlacement::stereo };
+    curve.bands[1] = { true, core::EqKind::lowShelf, 100.0, 1.0, 0.7, core::EqPlacement::mid };
+    curve.bands[2] = { true, core::EqKind::bell, 300.0, -1.5, 1.0, core::EqPlacement::stereo };
+    curve.bands[3] = { true, core::EqKind::bell, 4000.0, 1.0, 0.8, core::EqPlacement::side };
+    curve.bands[4] = { true, core::EqKind::highShelf, 12000.0, 2.0, 0.7, core::EqPlacement::stereo };
+    auto equalizer = std::make_shared<core::Equalizer>();
     auto multiband = std::make_shared<core::MultibandCompressor>();
     auto multibandLinear = std::make_shared<core::MultibandCompressor>();
     auto limiter = std::make_shared<core::Limiter>();
@@ -96,6 +105,16 @@ std::map<std::string, Module> makeModules()
         { "compress-peak", compress (peak, "Wideband compressor with its defaults but the peak detector") },
         { "compress-fast", compress (fast, "Wideband compressor, fast and hard: -30 dB, 8:1, no knee, 1 ms attack, "
                                            "50 ms release, peak detector") },
+        { "eq", Module { "Parametric EQ, a gentle mastering curve: high-pass 25 Hz, low shelf +1 dB at 100 Hz (mid), "
+                         "bell -1.5 dB at 300 Hz, bell +1 dB at 4 kHz (side), high shelf +2 dB at 12 kHz",
+                         [equalizer, curve] (const Audio& a, int)
+                         {
+                             equalizer->prepare (a.sampleRate, a.numChannels());
+                             equalizer->setSettings (curve);
+                             equalizer->reset();
+                             return equalizer->latencySamples();
+                         },
+                         [equalizer] (float* const* ch, int c, int s) { equalizer->process (ch, c, s); } } },
         { "multiband", Module { "Multiband compressor with its defaults: LR4 crossovers at 150 and 2500 Hz, three bands "
                                 "with the wideband defaults (20 ms RMS in the low band)",
                                 [multiband] (const Audio& a, int)
