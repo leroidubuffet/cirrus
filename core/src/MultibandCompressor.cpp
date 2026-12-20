@@ -6,11 +6,12 @@
 
 namespace cirrus::core
 {
-void MultibandCompressor::prepare (double sampleRate, int numChannels)
+void MultibandCompressor::prepare (double sampleRate, int numChannels, CrossoverPhase phase)
 {
     if (numChannels < 1 || numChannels > 64)
         throw std::invalid_argument ("MultibandCompressor: unsupported channel count");
-    crossover_.prepare (sampleRate, numChannels);
+    crossover_.prepare (sampleRate, numChannels, phase);
+    badDelay_.assign ((std::size_t) crossover_.latencySamples(), 0);
     for (auto& c : compressors_)
         c.prepare (sampleRate, numChannels);
     numChannels_ = numChannels;
@@ -50,6 +51,8 @@ void MultibandCompressor::reset() noexcept
     for (auto& c : compressors_)
         c.reset();
     reduction_ = {};
+    std::fill (badDelay_.begin(), badDelay_.end(), (unsigned char) 0);
+    badPos_ = 0;
 }
 
 double MultibandCompressor::gainReductionDb (int band) const noexcept
@@ -67,15 +70,23 @@ void MultibandCompressor::process (float* const* channels, int numChannels, int 
 
 void MultibandCompressor::processChunk (float* const* channels, int nch, int offset, int n) noexcept
 {
-    // Copy in; a frame with a non-finite sample becomes silence.
+    // Copy in; a frame with a non-finite sample becomes silence, and is muted when it comes out.
+    const int delay = (int) badDelay_.size();
     for (int i = 0; i < n; ++i)
     {
         bool finite = true;
         for (int ch = 0; ch < nch; ++ch)
             finite = finite && std::isfinite (channels[ch][offset + i]);
-        bad_[(std::size_t) i] = (unsigned char) ! finite;
         for (int ch = 0; ch < nch; ++ch)
             input_[(std::size_t) ch][i] = finite ? (double) channels[ch][offset + i] : 0.0;
+        if (delay == 0)
+            bad_[(std::size_t) i] = (unsigned char) ! finite;
+        else
+        {
+            bad_[(std::size_t) i] = badDelay_[(std::size_t) badPos_];
+            badDelay_[(std::size_t) badPos_] = (unsigned char) ! finite;
+            badPos_ = badPos_ + 1 == delay ? 0 : badPos_ + 1;
+        }
     }
 
     const int numBands = settings_.numBands;

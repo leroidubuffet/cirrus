@@ -30,19 +30,21 @@ struct MultibandSettings
     Splits the input with Crossover, compresses each band with its own
     Compressor (detecting on that band, channels linked) and sums the bands.
     With every band neutral the output is the input through the crossovers'
-    allpasses: flat magnitude, minimum phase, no latency. The Python reference
-    is reference/cirrus_ref/multiband.py.
+    allpasses: flat magnitude, minimum phase, no latency. With linear-phase
+    crossovers it is the input delayed by latencySamples(). The Python
+    reference is reference/cirrus_ref/multiband.py.
 
     A frame with a non-finite sample is replaced by silence before the split,
-    so it cannot stay in the filters, and is output as 0.
+    so it cannot stay in the filters, and is output as 0 when it comes out.
 */
 class MultibandCompressor
 {
 public:
     static constexpr int chunk = 256;
 
-    /** Allocates. Throws std::invalid_argument for a bad rate or channel count. */
-    void prepare (double sampleRate, int numChannels);
+    /** Allocates. Throws std::invalid_argument for a bad rate or channel count. The phase sets
+        the latency: 0 for minimum phase, about 100 ms for linear (Crossover). */
+    void prepare (double sampleRate, int numChannels, CrossoverPhase phase = CrossoverPhase::minimum);
 
     /** Clamps out-of-range values (see Crossover::setBands and CompressorSettings). */
     void setSettings (const MultibandSettings& settings) noexcept;
@@ -50,7 +52,7 @@ public:
 
     void reset() noexcept;
 
-    int latencySamples() const noexcept { return 0; }
+    int latencySamples() const noexcept { return crossover_.latencySamples(); }
 
     void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
 
@@ -70,5 +72,7 @@ private:
     std::vector<double*> bandPointers_;           // [band * numChannels + ch]
     std::array<double* const*, Crossover::maxBands> bands_ {};
     std::array<unsigned char, chunk> bad_ {};
+    std::vector<unsigned char> badDelay_;         // latencySamples() long: which frames to mute as they come out
+    int badPos_ = 0;
 };
 } // namespace cirrus::core

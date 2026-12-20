@@ -94,3 +94,66 @@ def test_non_finite_frames_are_muted_and_do_not_stick():
     assert np.all(np.isfinite(y))
     assert np.all(y[:, 1000] == 0.0) and np.all(y[:, 2000] == 0.0)
     assert np.max(np.abs(y[:, -1000:])) > 0.01
+
+
+# ---- Linear phase ----------------------------------------------------------------------
+
+@pytest.mark.parametrize("rate, layout", [(44100, (4096, 512)), (48000, (4096, 512)), (96000, (8192, 1024)),
+                                          (192000, (16384, 2048))])
+def test_linear_layout_keeps_the_latency_near_100_ms(rate, layout):
+    assert multiband.linear_layout(rate) == layout
+    d, p = layout
+    assert 0.09 < (d + p) / rate < 0.11
+
+
+@pytest.mark.parametrize("f, floor_db", [(20.0, -65.0), (40.0, -120.0), (150.0, -120.0), (2500.0, -120.0),
+                                         (15000.0, -120.0)])
+def test_linear_kernel_is_symmetric_with_the_lr4_magnitude(f, floor_db):
+    d, _ = multiband.linear_layout(FS)
+    h = multiband.linear_kernel(f, FS, d)
+    assert len(h) == 2 * d + 1 and np.array_equal(h, h[::-1])
+    assert np.sum(h) == pytest.approx(1.0, abs=1e-14)
+    n = 1 << 18
+    zero_phase = np.real(np.fft.rfft(np.roll(np.pad(h, (0, n - len(h))), -d)))
+    w = np.fft.rfftfreq(n, 1 / FS)
+    lp = np.abs(response(multiband.biquad("lowpass", f, FS), w)) ** 2
+    assert 20 * np.log10(np.max(np.abs(zero_phase - lp))) < floor_db
+    # The complement is the LR4 high-pass magnitude.
+    hp = np.abs(response(multiband.biquad("highpass", f, FS), w)) ** 2
+    assert 20 * np.log10(np.max(np.abs((1 - zero_phase) - hp))) < floor_db
+
+
+@pytest.mark.parametrize("crossovers", [[], [200.0], [120.0, 2500.0], [80.0, 600.0, 5000.0]])
+def test_linear_bands_sum_to_the_delayed_input(crossovers):
+    x = program()
+    d, _ = multiband.linear_layout(FS)
+    bands = multiband.split_linear(x, FS, crossovers)
+    assert len(bands) == len(crossovers) + 1
+    assert np.max(np.abs(sum(bands)[:, d:] - x[:, :-d])) < 1e-12
+
+
+def test_linear_bands_hold_their_frequencies():
+    n = np.arange(FS)
+    for f, band in [(50.0, 0), (1000.0, 1), (10000.0, 2)]:
+        x = np.sin(2 * np.pi * f * n / FS)[np.newaxis, :]
+        parts = multiband.split_linear(x, FS, [150.0, 2500.0])
+        power = [np.mean(p[0, FS // 2:] ** 2) for p in parts]
+        others = [p for i, p in enumerate(power) if i != band]
+        assert 10 * np.log10(max(others) / power[band]) < -20.0
+
+
+def test_linear_neutral_bands_return_the_input_delayed_by_the_latency():
+    x = program()
+    d, p = multiband.linear_layout(FS)
+    y, _ = multiband.compress(x, FS, [150.0, 2500.0], [NEUTRAL] * 3, phase="linear")
+    assert np.max(np.abs(y[:, d + p:] - x[:, :-(d + p)])) < 1e-12
+    assert np.max(np.abs(y[:, : d + p])) < 1e-12
+
+
+def test_linear_non_finite_frames_are_muted_at_the_output():
+    x = program()
+    x[0, 1000] = np.nan
+    d, p = multiband.linear_layout(FS)
+    y, _ = multiband.compress(x, FS, [150.0, 2500.0], [{"threshold_db": -24.0}] * 3, phase="linear")
+    assert np.all(np.isfinite(y))
+    assert np.all(y[:, 1000 + d + p] == 0.0)
