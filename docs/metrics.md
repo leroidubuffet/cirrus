@@ -35,6 +35,7 @@ The figure is in dB relative to the fundamental; lower is better. Before it meas
 | `compress-peak` (defaults, peak detector) | −83.7 dB | −83.8 dB | −96.8 dB | −80 / −80 / −93 dB |
 | `compress-fast` (fast and hard, peak detector) | −59.7 dB | −59.6 dB | −68.2 dB | −56 / −56 / −65 dB |
 | `multiband` (defaults, three bands) | −130.7 dB | −145.2 dB | −151.7 dB | −120 dB |
+| `multiband-linear` (defaults, linear phase) | −130.8 dB | −145.4 dB | −152.5 dB | −120 dB |
 | `limit-tp` (delivery limiter) | −147.4 dB | −147.3 dB | −166.5 dB | −120 dB |
 | `chain` (defaults) | −147.4 dB | −147.3 dB | −166.5 dB | −120 dB |
 

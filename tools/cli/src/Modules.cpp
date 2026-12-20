@@ -71,6 +71,7 @@ std::map<std::string, Module> makeModules()
     core::CompressorSettings peak;
     peak.rmsMs = 0.0;
     auto multiband = std::make_shared<core::MultibandCompressor>();
+    auto multibandLinear = std::make_shared<core::MultibandCompressor>();
     auto limiter = std::make_shared<core::Limiter>();
     auto truePeakLimiter = std::make_shared<core::TruePeakLimiter>();
     return {
@@ -105,6 +106,15 @@ std::map<std::string, Module> makeModules()
                                     return multiband->latencySamples();
                                 },
                                 [multiband] (float* const* ch, int c, int s) { multiband->process (ch, c, s); } } },
+        { "multiband-linear", Module { "Multiband compressor with its defaults on linear-phase crossovers (about 100 ms latency)",
+                                       [multibandLinear] (const Audio& a, int)
+                                       {
+                                           multibandLinear->prepare (a.sampleRate, a.numChannels(), core::CrossoverPhase::linear);
+                                           multibandLinear->setSettings ({});
+                                           multibandLinear->reset();
+                                           return multibandLinear->latencySamples();
+                                       },
+                                       [multibandLinear] (float* const* ch, int c, int s) { multibandLinear->process (ch, c, s); } } },
         { "clip-hard", clip (0.0, "Hard clipper at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
         { "clip-soft", clip (0.5, "Soft clipper (knee 0.5) at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
         { "oversample-linear", oversample (core::OversamplingMode::linearPhase,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "cirrus/core/LinearPhaseCrossover.h"
 #include "cirrus/core/Realtime.h"
 
 #include <array>
@@ -31,6 +32,13 @@ struct Biquad
     }
 };
 
+/** Crossover phase, fixed at prepare(): it sets the latency (ADR 0002). */
+enum class CrossoverPhase
+{
+    minimum,  ///< Linkwitz-Riley IIR: no latency, the bands sum to an allpass
+    linear    ///< LinearPhaseCrossover: the same magnitudes, latency D + P, the bands sum to a delay
+};
+
 /** Linkwitz-Riley crossovers: up to four bands that sum to an allpass (issue #34).
 
     Each crossover is a fourth-order Linkwitz-Riley pair (two Butterworth
@@ -41,7 +49,9 @@ struct Biquad
 
     Minimum phase, no latency. Frequency changes glide over 20 ms on a log
     scale, with coefficients updated every 32 samples; changing the number of
-    bands clears the filters.
+    bands clears the filters. Prepared with CrossoverPhase::linear, it runs
+    LinearPhaseCrossover instead: the same band magnitudes with linear phase,
+    at a constant latency of about 100 ms.
 */
 class Crossover
 {
@@ -52,7 +62,11 @@ public:
     static constexpr double minSpacing = 1.2599210498948732;  ///< a third of an octave between crossovers
 
     /** Allocates. Throws std::invalid_argument for a bad rate or channel count. */
-    void prepare (double sampleRate, int numChannels);
+    void prepare (double sampleRate, int numChannels, CrossoverPhase phase = CrossoverPhase::minimum);
+
+    CrossoverPhase phase() const noexcept { return phase_; }
+    /** 0 for minimum phase; LinearPhaseCrossover's D + P for linear phase. */
+    int latencySamples() const noexcept { return phase_ == CrossoverPhase::linear ? linear_.latencySamples() : 0; }
 
     /** numBands 1 to 4, using the first numBands - 1 frequencies. Frequencies are clamped to
         20 Hz ... min(20 kHz, 0.45 fs) and to at least a third of an octave above the previous one. */
@@ -81,5 +95,7 @@ private:
     std::array<Biquad, maxBands - 1> lp_, hp_, ap_;
     std::vector<ChannelState> state_;
     int rampSteps_ = 1, rampLeft_ = 0, untilUpdate_ = 0;
+    CrossoverPhase phase_ = CrossoverPhase::minimum;
+    LinearPhaseCrossover linear_;
 };
 } // namespace cirrus::core

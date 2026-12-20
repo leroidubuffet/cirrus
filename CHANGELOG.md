@@ -8,6 +8,7 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 
 - Wideband compressor: log-domain gain computer with a soft knee, program-dependent release, RMS or peak detection, sidechain high-pass, makeup and parallel mix; its aliasing is measured with the other modules (#34).
 - Multiband compressor on fourth-order Linkwitz-Riley crossovers, up to four bands that sum flat, with gliding crossover changes (#34).
+- Linear-phase crossovers with the same band magnitudes, summing to a pure delay, at a constant latency of about 100 ms (#34).
 
 ### Delivery limiter (M1)
 

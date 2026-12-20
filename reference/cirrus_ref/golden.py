@@ -187,6 +187,12 @@ def _multiband_goldens() -> list[Golden]:
         Golden("multiband/four_44100", 44100,
                f"LR4 at 80, 600 and 5000 Hz; peak, sidechain and makeup, neutral, parallel bands: {what}",
                lambda: multiband.compress(_compressor_input(44100), 44100, *MULTIBAND_FOUR)[0]),
+        Golden("multiband/linear_three_48000", 48000,
+               f"As three_48000 with linear-phase crossovers (output delayed by 4608 samples): {what}",
+               lambda: multiband.compress(_compressor_input(48000), 48000, *MULTIBAND_THREE, phase="linear")[0]),
+        Golden("multiband/linear_four_96000", 96000,
+               f"As four_44100's settings at 96 kHz with linear-phase crossovers (delayed by 9216 samples): {what}",
+               lambda: multiband.compress(_compressor_input(96000), 96000, *MULTIBAND_FOUR, phase="linear")[0]),
         Golden("multiband/neutral_96000", 96000, f"LR4 at 300 Hz, both bands ratio 1 (the allpassed input): {what}",
                lambda: multiband.compress(_compressor_input(96000), 96000, [300.0], [{"ratio": 1.0}] * 2)[0]),
     ]

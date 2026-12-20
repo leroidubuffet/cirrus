@@ -5,6 +5,7 @@
 
 #include <cirrus/core/Compressor.h>
 #include <cirrus/core/Crossover.h>
+#include <cirrus/core/Fft.h>
 #include <cirrus/core/MultibandCompressor.h>
 
 #include <catch2/catch_approx.hpp>
@@ -19,6 +20,7 @@ using cirrus::core::Biquad;
 using cirrus::core::Compressor;
 using cirrus::core::CompressorSettings;
 using cirrus::core::Crossover;
+using cirrus::core::CrossoverPhase;
 using cirrus::core::MultibandCompressor;
 using cirrus::core::MultibandSettings;
 
@@ -152,17 +154,20 @@ TEST_CASE ("Multiband compressor matches the Python reference", "[multiband][gol
         const char* name;
         int rate;
         MultibandSettings settings;
+        CrossoverPhase phase = CrossoverPhase::minimum;
     };
     const Case cases[] {
         { "multiband/three_48000", 48000, three },
         { "multiband/four_44100", 44100, four },
         { "multiband/neutral_96000", 96000, neutral (2, { 300.0, 2500.0, 8000.0 }) },
+        { "multiband/linear_three_48000", 48000, three, CrossoverPhase::linear },
+        { "multiband/linear_four_96000", 96000, four, CrossoverPhase::linear },
     };
     for (const auto& c : cases)
     {
         INFO (c.name);
         MultibandCompressor m;
-        m.prepare (c.rate, 2);
+        m.prepare (c.rate, 2, c.phase);
         m.setSettings (c.settings);
         m.reset();
         auto x = programFrom (c.rate, 1, 2);
@@ -350,4 +355,178 @@ TEST_CASE ("Multiband clamps settings and rejects bad arguments", "[multiband]")
 
     CHECK_THROWS_AS (m.prepare (0.0, 2), std::invalid_argument);
     CHECK_THROWS_AS (m.prepare (48000.0, 0), std::invalid_argument);
+}
+
+// ---- Linear phase ----------------------------------------------------------------------
+
+TEST_CASE ("Fft matches a direct DFT and inverts", "[multiband][fft]")
+{
+    for (int n : { 2, 8, 64, 1024 })
+    {
+        cirrus::core::Fft fft;
+        fft.prepare (n);
+        std::vector<std::complex<double>> x ((std::size_t) n), y;
+        for (int i = 0; i < n; ++i)
+            x[(std::size_t) i] = { std::sin (0.37 * i + 0.1), std::cos (1.3 * i) * 0.5 };
+        y = x;
+        fft.forward (y.data());
+        double worst = 0.0;
+        for (int k = 0; k < n; ++k)
+        {
+            std::complex<double> sum = 0.0;
+            for (int i = 0; i < n; ++i)
+                sum += x[(std::size_t) i] * std::polar (1.0, -2.0 * std::numbers::pi * ((double) k * i) / n);
+            worst = std::max (worst, std::abs (sum - y[(std::size_t) k]));
+        }
+        CHECK (worst < 1e-10 * n);
+        fft.inverse (y.data());
+        worst = 0.0;
+        for (int i = 0; i < n; ++i)
+            worst = std::max (worst, std::abs (y[(std::size_t) i] / (double) n - x[(std::size_t) i]));
+        CHECK (worst < 1e-13);
+    }
+    cirrus::core::Fft bad;
+    CHECK_THROWS_AS (bad.prepare (12), std::invalid_argument);
+}
+
+TEST_CASE ("Linear-phase latency is about 100 ms at every rate", "[multiband]")
+{
+    for (auto [rate, latency] : { std::pair { 44100.0, 4608 }, std::pair { 48000.0, 4608 }, std::pair { 96000.0, 9216 },
+                                  std::pair { 192000.0, 18432 } })
+    {
+        MultibandCompressor m;
+        m.prepare (rate, 2, CrossoverPhase::linear);
+        CHECK (m.latencySamples() == latency);
+        m.prepare (rate, 2);
+        CHECK (m.latencySamples() == 0);
+    }
+}
+
+TEST_CASE ("Linear-phase bands sum to the delayed input", "[multiband]")
+{
+    const auto x = programFrom (48000, 0, 1);
+    for (int bands : { 1, 2, 3, 4 })
+    {
+        Crossover xo;
+        xo.prepare (48000.0, 2, CrossoverPhase::linear);
+        xo.setBands (bands, { 80.0, 600.0, 5000.0 });
+        xo.reset();
+        const int latency = xo.latencySamples();
+        const auto out = split (xo, x, 300);
+        double worst = 0.0;
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            for (std::size_t i = 0; i < x[0].size(); ++i)
+            {
+                double sum = 0.0;
+                for (const auto& b : out)
+                    sum += b[ch][i];
+                const double expected = i >= (std::size_t) latency ? (double) x[ch][i - (std::size_t) latency] : 0.0;
+                worst = std::max (worst, std::abs (sum - expected));
+            }
+        CHECK (worst < 1e-12);
+    }
+}
+
+TEST_CASE ("Linear-phase crossover puts each frequency in its band", "[multiband]")
+{
+    for (auto [freq, expected] : { std::pair { 50.0, 0 }, std::pair { 1000.0, 1 }, std::pair { 10000.0, 2 } })
+    {
+        Crossover xo;
+        xo.prepare (48000.0, 1, CrossoverPhase::linear);
+        xo.setBands (3, { 150.0, 2500.0, 8000.0 });
+        xo.reset();
+        Planar x { std::vector<float> (48000) };
+        for (int i = 0; i < 48000; ++i)
+            x[0][(std::size_t) i] = (float) std::sin (2.0 * std::numbers::pi * freq * i / 48000.0);
+        const auto bands = split (xo, x, 512);
+        std::array<double, 3> power {};
+        for (int b = 0; b < 3; ++b)
+            for (int i = 24000; i < 48000; ++i)
+                power[(std::size_t) b] += bands[(std::size_t) b][0][(std::size_t) i] * bands[(std::size_t) b][0][(std::size_t) i];
+        for (int b = 0; b < 3; ++b)
+            if (b != expected)
+                CHECK (10.0 * std::log10 (power[(std::size_t) b] / power[(std::size_t) expected]) < -20.0);
+    }
+}
+
+TEST_CASE ("Linear-phase crossover changes crossfade without clicks", "[multiband]")
+{
+    MultibandCompressor m;
+    m.prepare (48000.0, 1, CrossoverPhase::linear);
+    auto s = neutral (3, { 150.0, 2500.0, 8000.0 });
+    m.setSettings (s);
+    m.reset();
+    Planar x { std::vector<float> (48000) };
+    for (int i = 0; i < 48000; ++i)
+        x[0][(std::size_t) i] = (float) (0.5 * std::sin (2.0 * std::numbers::pi * 1000.0 * i / 48000.0));
+    std::vector<float*> ptrs (1);
+    for (int start = 0, k = 0; start < 48000; start += 480, ++k)
+    {
+        s.crossoverHz = k % 2 == 0 ? std::array<double, 3> { 600.0, 1600.0, 8000.0 } : std::array<double, 3> { 150.0, 2500.0, 8000.0 };
+        m.setSettings (s);
+        ptrs[0] = x[0].data() + start;
+        m.process (ptrs.data(), 1, 480);
+    }
+    // Neutral bands sum to the delayed input even while the filters change.
+    double maxStep = 0.0, worst = 0.0;
+    const int latency = m.latencySamples();
+    for (int i = latency + 1; i < 48000; ++i)
+    {
+        maxStep = std::max (maxStep, std::abs ((double) x[0][(std::size_t) i] - x[0][(std::size_t) (i - 1)]));
+        const double expected = 0.5 * std::sin (2.0 * std::numbers::pi * 1000.0 * (i - latency) / 48000.0);
+        worst = std::max (worst, std::abs ((double) x[0][(std::size_t) i] - expected));
+    }
+    CHECK (maxStep < 0.07);
+    CHECK (worst < 1e-6);
+}
+
+TEST_CASE ("Linear-phase multiband mutes non-finite frames when they come out", "[multiband]")
+{
+    MultibandCompressor m;
+    m.prepare (48000.0, 2, CrossoverPhase::linear);
+    m.reset();
+    auto x = programFrom (48000, 0, 1);
+    x[0][1000] = std::numeric_limits<float>::quiet_NaN();
+    run (m, x, 512);
+    for (const auto& ch : x)
+        for (float v : ch)
+            REQUIRE (std::isfinite (v));
+    const auto at = (std::size_t) (1000 + m.latencySamples());
+    CHECK (x[0][at] == 0.0f);
+    CHECK (x[1][at] == 0.0f);
+    CHECK (x[0][at + 1] != 0.0f);
+}
+
+TEST_CASE ("Crossover: sending the same frequencies again changes nothing", "[multiband]")
+{
+    // A host may send settings every block; that must not restart a glide.
+    for (auto phase : { CrossoverPhase::minimum, CrossoverPhase::linear })
+    {
+        auto s = neutral (3, { 150.0, 2500.0, 8000.0 });
+        s.bands[0] = band (-30.0, 4.0);
+        MultibandCompressor once, repeated;
+        for (auto* m : { &once, &repeated })
+        {
+            m->prepare (48000.0, 2, phase);
+            m->setSettings (s);
+            m->reset();
+        }
+        s.crossoverHz = { 300.0, 4000.0, 8000.0 };
+        once.setSettings (s);
+        auto a = programFrom (48000, 0, 1);
+        auto b = a;
+        std::vector<float*> pa (2), pb (2);
+        for (int start = 0; start < 48000; start += 64)
+        {
+            repeated.setSettings (s);
+            for (int ch = 0; ch < 2; ++ch)
+            {
+                pa[(std::size_t) ch] = a[(std::size_t) ch].data() + start;
+                pb[(std::size_t) ch] = b[(std::size_t) ch].data() + start;
+            }
+            once.process (pa.data(), 2, 64);
+            repeated.process (pb.data(), 2, 64);
+        }
+        CHECK (a == b);
+    }
 }

@@ -40,7 +40,7 @@ Biquad Biquad::allpass (double freq, double sampleRate) noexcept
     return { (1.0 - alpha) / a0, -2.0 * cw / a0, (1.0 + alpha) / a0, -2.0 * cw / a0, (1.0 - alpha) / a0 };
 }
 
-void Crossover::prepare (double sampleRate, int numChannels)
+void Crossover::prepare (double sampleRate, int numChannels, CrossoverPhase phase)
 {
     if (! (sampleRate > 0.0))
         throw std::invalid_argument ("Crossover: sample rate must be positive");
@@ -49,6 +49,9 @@ void Crossover::prepare (double sampleRate, int numChannels)
     sampleRate_ = sampleRate;
     numChannels_ = numChannels;
     state_.assign ((std::size_t) numChannels, {});
+    phase_ = phase;
+    if (phase == CrossoverPhase::linear)
+        linear_.prepare (sampleRate, numChannels);
     const double rampSamples = rampMs * sampleRate / 1000.0;
     rampSteps_ = std::max (1, (int) std::lround (rampSamples / updateInterval));
     setBands (numBands_, target_);
@@ -59,18 +62,24 @@ void Crossover::setBands (int numBands, const std::array<double, maxBands - 1>& 
 {
     const int bands = std::clamp (numBands, 1, maxBands);
     const double top = std::min (20000.0, 0.45 * sampleRate_);
+    const auto previous = target_;
     double floor = 20.0;
     for (std::size_t k = 0; k < target_.size(); ++k)
     {
         target_[k] = std::min (std::max (frequencies[k], floor), top);
         floor = target_[k] * minSpacing;
     }
+    if (phase_ == CrossoverPhase::linear)
+        linear_.setBands (bands, target_);
     if (bands != numBands_)
     {
         numBands_ = bands;
         reset();
         return;
     }
+    // Only new frequencies start a glide; the same ones again leave a glide under way alone.
+    if (target_ == previous)
+        return;
     bool moving = false;
     for (std::size_t k = 0; k < target_.size(); ++k)
     {
@@ -92,6 +101,8 @@ void Crossover::reset() noexcept
     rampLeft_ = 0;
     untilUpdate_ = 0;
     design();
+    if (phase_ == CrossoverPhase::linear)
+        linear_.reset();
 }
 
 void Crossover::design() noexcept
@@ -106,6 +117,11 @@ void Crossover::design() noexcept
 
 void Crossover::split (const double* const* input, int numChannels, int numSamples, double* const* const* bands) noexcept
 {
+    if (phase_ == CrossoverPhase::linear)
+    {
+        linear_.split (input, numChannels, numSamples, bands);
+        return;
+    }
     const int nch = std::min (numChannels, numChannels_);
     const int crossovers = numBands_ - 1;
     for (int start = 0; start < numSamples;)
