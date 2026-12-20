@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import clipper, compressor, dither, limiter, loudness, multiband, oversampling, signals, true_peak
+from . import clipper, compressor, dither, eq, limiter, loudness, multiband, oversampling, signals, true_peak
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -198,6 +198,28 @@ def _multiband_goldens() -> list[Golden]:
     ]
 
 
+EQ_BANDS = [
+    {"kind": "high_pass", "freq": 30.0, "q": 0.7071},
+    {"kind": "low_shelf", "freq": 120.0, "gain_db": 2.0, "q": 0.7, "placement": "mid"},
+    {"kind": "bell", "freq": 400.0, "gain_db": -3.0, "q": 1.2},
+    {"kind": "bell", "freq": 3000.0, "gain_db": 2.5, "q": 0.9, "placement": "side"},
+    {"kind": "high_shelf", "freq": 10000.0, "gain_db": 3.0, "q": 0.7},
+    {"kind": "bell", "freq": 16000.0, "gain_db": -4.0, "q": 2.0, "placement": "left"},
+    {"kind": "low_pass", "freq": 19000.0, "q": 0.7071, "placement": "right"},
+    {"kind": "bell", "freq": 1000.0, "gain_db": 0.0, "q": 1.0},
+]
+
+
+def _eq_goldens() -> list[Golden]:
+    def make(rate):
+        return lambda: eq.equalize(signals.program(rate)[:, rate:2 * rate].astype(np.float64), rate, EQ_BANDS)
+
+    what = ("high-pass 30 Hz, low shelf +2 dB mid, bell -3 dB 400 Hz, bell +2.5 dB 3 kHz side, high shelf "
+            "+3 dB 10 kHz, bell -4 dB 16 kHz left, low-pass 19 kHz right, a neutral bell: 1 s of the stereo "
+            "program from 1 s")
+    return [Golden(f"eq/eight_{rate}", rate, f"Eight bands, {what}", make(rate)) for rate in (44100, 48000, 96000)]
+
+
 def _true_peak_goldens() -> list[Golden]:
     def half(rate):
         return _limiter_input(rate)[:, : rate // 2]
@@ -262,6 +284,7 @@ GOLDENS: list[Golden] = [
     *_limiter_goldens(),
     *_compressor_goldens(),
     *_multiband_goldens(),
+    *_eq_goldens(),
     *_true_peak_goldens(),
     *_dither_goldens(),
 ]

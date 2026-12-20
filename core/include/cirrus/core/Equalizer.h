@@ -1,0 +1,116 @@
+#pragma once
+
+#include "cirrus/core/Crossover.h"
+#include "cirrus/core/Realtime.h"
+
+#include <array>
+#include <vector>
+
+namespace cirrus::core
+{
+enum class EqKind
+{
+    bell,
+    lowShelf,
+    highShelf,
+    lowPass,  ///< 12 dB per octave, resonance set by q
+    highPass  ///< 12 dB per octave, resonance set by q
+};
+
+/** Which part of the signal a band filters. With one channel, left and mid filter it and
+    right and side do nothing. */
+enum class EqPlacement
+{
+    stereo,
+    left,
+    right,
+    mid,
+    side
+};
+
+struct EqBand
+{
+    bool enabled = false;
+    EqKind kind = EqKind::bell;
+    double freqHz = 1000.0;  ///< 20 Hz to the smaller of 20 kHz and 0.49 fs
+    double gainDb = 0.0;     ///< -24 to 24 dB; bells and shelves only
+    double q = 0.7071;       ///< 0.1 to 18
+    EqPlacement placement = EqPlacement::stereo;
+};
+
+struct EqSettings
+{
+    static constexpr int maxBands = 8;
+    std::array<EqBand, maxBands> bands {};
+};
+
+/** Parametric EQ with matched second-order filters and M/S placement per band (issue #32).
+
+    Bells and pass filters are matched to their analogue prototypes (Vicanek
+    2016), so they keep their shape up to Nyquist instead of cramping; shelves
+    use the bilinear cookbook design. The Python reference
+    (reference/cirrus_ref/eq.py) explains the design; tests compare this class
+    against its golden outputs.
+
+    Bands run in order, in double precision. A disabled band, or a bell or
+    shelf at 0 dB, is skipped, so a neutral EQ returns the input bit for bit.
+    Frequency, gain and Q changes glide over 20 ms (frequency and Q on a log
+    scale), with the filters redesigned every 32 samples; enabling or
+    disabling a bell or shelf glides its gain from or to 0 dB. Changing a
+    band's kind or placement, or switching a pass filter, takes effect at
+    once. No latency. A frame with a non-finite sample is replaced by silence,
+    so it cannot stay in the filters, and is output as 0.
+*/
+class Equalizer
+{
+public:
+    static constexpr int maxBands = EqSettings::maxBands;
+    static constexpr double rampMs = 20.0;
+    static constexpr int updateInterval = 32;
+    static constexpr int chunk = 256;
+
+    /** Allocates. Throws std::invalid_argument for a bad rate or channel count. */
+    void prepare (double sampleRate, int numChannels);
+
+    /** Clamps out-of-range values (see EqBand). Safe between process() calls. */
+    void setSettings (const EqSettings& settings) noexcept;
+    const EqSettings& settings() const noexcept { return settings_; }
+
+    void reset() noexcept;
+
+    int latencySamples() const noexcept { return 0; }
+
+    /** The section for a band, as eq.design: matched for bells and pass filters, cookbook for shelves. */
+    static Biquad design (EqKind kind, double freqHz, double gainDb, double q, double sampleRate) noexcept;
+
+    void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
+
+private:
+    struct Params
+    {
+        double freq = 1000.0, gain = 0.0, q = 0.7071;
+    };
+
+    struct BandState
+    {
+        Params current, target, ratio;  // ratio: per-update factor for freq and q, step for gain
+        int rampLeft = 0;
+        bool active = false;            // the filter runs
+        Biquad section;
+        std::vector<Biquad::State> state;  // per channel; [0] for mid or side
+    };
+
+    static bool hasGain (EqKind kind) noexcept { return kind == EqKind::bell || kind == EqKind::lowShelf || kind == EqKind::highShelf; }
+    Params targetFor (const EqBand& band) const noexcept;
+    void runBand (BandState& b, const EqBand& band, int nch, int offset, int n) noexcept CIRRUS_NONBLOCKING;
+
+    double sampleRate_ = 48000.0;
+    int numChannels_ = 0;
+    int rampSteps_ = 1, untilUpdate_ = 0;
+    EqSettings settings_;
+    std::array<BandState, maxBands> bands_;
+    std::vector<double> work_;          // [ch][chunk]
+    std::vector<double> mid_, side_;    // chunk each
+    std::array<unsigned char, chunk> bad_ {};
+};
+} // namespace cirrus::core

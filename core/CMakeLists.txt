@@ -6,6 +6,7 @@ add_library(cirrus_core STATIC
     src/DelayLine.cpp
     src/Dither.cpp
     src/Fft.cpp
+    src/Equalizer.cpp
     src/Limiter.cpp
     src/LinearPhaseCrossover.cpp
     src/MultibandCompressor.cpp
@@ -23,6 +24,7 @@ add_library(cirrus_core STATIC
     include/cirrus/core/DelayLine.h
     include/cirrus/core/Dither.h
     include/cirrus/core/Fft.h
+    include/cirrus/core/Equalizer.h
     include/cirrus/core/Limiter.h
     include/cirrus/core/LinearPhaseCrossover.h
     include/cirrus/core/MultibandCompressor.h
