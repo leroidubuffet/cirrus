@@ -4,6 +4,10 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 
 ## [Unreleased]
 
+### Full chain (M2)
+
+- Wideband compressor: log-domain gain computer with a soft knee, program-dependent release, RMS or peak detection, sidechain high-pass, makeup and parallel mix; its aliasing is measured with the other modules (#34).
+
 ### Delivery limiter (M1)
 
 - Clipper with antiderivative antialiasing on a shared oversampled block (#17, #18).

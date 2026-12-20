@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import clipper, dither, limiter, loudness, oversampling, signals, true_peak
+from . import clipper, compressor, dither, limiter, loudness, oversampling, signals, true_peak
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -141,6 +141,30 @@ def _limiter_goldens() -> list[Golden]:
     ]
 
 
+def _compressor_input(rate: int) -> np.ndarray:
+    """2 s of the stereo program from 1 s: 1 s at 0.5, then 1 s at 0.125 (attack, then release)."""
+    return signals.program(rate)[:, rate:3 * rate].astype(np.float64)
+
+
+def _compressor_goldens() -> list[Golden]:
+    what = "2 s of the stereo program from 1 s"
+    return [
+        Golden("compressor/default_48000", 48000,
+               f"Threshold -18 dB, ratio 2, knee 6 dB, attack 30 ms, release 200 ms, adaptive 1, RMS 5 ms: {what}",
+               lambda: compressor.compress(_compressor_input(48000), 48000)[0]),
+        Golden("compressor/hard_44100", 44100,
+               f"Threshold -30 dB, ratio 8, no knee, attack 1 ms, release 50 ms, adaptive 0, makeup +6 dB, "
+               f"peak detector: {what}",
+               lambda: compressor.compress(_compressor_input(44100), 44100, -30.0, 8.0, 0.0, 1.0, 50.0, 0.0,
+                                           6.0, rms_ms=0.0)[0]),
+        Golden("compressor/parallel_96000", 96000,
+               f"Threshold -24 dB, ratio 4, knee 12 dB, attack 10 ms, release 300 ms, adaptive 0.5, makeup +3 dB, "
+               f"mix 0.5, sidechain high-pass 100 Hz, RMS 20 ms: {what}",
+               lambda: compressor.compress(_compressor_input(96000), 96000, -24.0, 4.0, 12.0, 10.0, 300.0, 0.5,
+                                           3.0, 0.5, 100.0, 20.0)[0]),
+    ]
+
+
 def _true_peak_goldens() -> list[Golden]:
     def half(rate):
         return _limiter_input(rate)[:, : rate // 2]
@@ -203,6 +227,7 @@ GOLDENS: list[Golden] = [
     *_oversampling_goldens(96000, "iir"),
     *_clipper_goldens(),
     *_limiter_goldens(),
+    *_compressor_goldens(),
     *_true_peak_goldens(),
     *_dither_goldens(),
 ]

@@ -160,6 +160,9 @@ namespace
         { "clip-hard", 1000.0, -100.0 }, { "clip-hard", 5000.0, -80.0 }, { "clip-hard", 9000.0, -70.0 },
         { "clip-soft", 1000.0, -120.0 }, { "clip-soft", 5000.0, -101.0 }, { "clip-soft", 9000.0, -86.0 },
         { "limit", 1000.0, -75.0 },      { "limit", 5000.0, -75.0 },      { "limit", 9000.0, -120.0 },
+        { "compress", 1000.0, -120.0 },      { "compress", 5000.0, -120.0 },      { "compress", 9000.0, -120.0 },
+        { "compress-peak", 1000.0, -80.0 },  { "compress-peak", 5000.0, -80.0 },  { "compress-peak", 9000.0, -93.0 },
+        { "compress-fast", 1000.0, -56.0 },  { "compress-fast", 5000.0, -56.0 },  { "compress-fast", 9000.0, -65.0 },
         { "limit-tp", 1000.0, -120.0 },  { "limit-tp", 5000.0, -120.0 },  { "limit-tp", 9000.0, -120.0 },
         { "chain", 1000.0, -120.0 },     { "chain", 5000.0, -120.0 },     { "chain", 9000.0, -120.0 },
     };
@@ -208,13 +211,13 @@ int aliasing (const Args& args)
 
     std::printf ("Worst alias, 20 Hz to 20 kHz, relative to the fundamental (sine at amplitude 2.0, 48 kHz)\n");
     std::printf ("Self-check: a -80 dB component read %.3f dB; a clean sine %.1f dB\n\n", injected, clean);
-    std::printf ("%-10s %8s %12s %10s\n", "module", "sine", "worst alias", "limit");
+    std::printf ("%-14s %8s %12s %10s\n", "module", "sine", "worst alias", "limit");
     for (const auto& r : rows)
     {
         char limit[16] = "-";
         if (r.c.limitDb)
             std::snprintf (limit, sizeof (limit), "%.1f dB", *r.c.limitDb);
-        std::printf ("%-10s %5.0f Hz %9.1f dB %10s%s\n", r.c.module, r.c.frequency, r.db, limit, r.pass ? "" : "  FAIL");
+        std::printf ("%-14s %5.0f Hz %9.1f dB %10s%s\n", r.c.module, r.c.frequency, r.db, limit, r.pass ? "" : "  FAIL");
     }
 
     if (args.flag ("json-out"))
