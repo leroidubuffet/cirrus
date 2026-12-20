@@ -217,7 +217,17 @@ def _eq_goldens() -> list[Golden]:
     what = ("high-pass 30 Hz, low shelf +2 dB mid, bell -3 dB 400 Hz, bell +2.5 dB 3 kHz side, high shelf "
             "+3 dB 10 kHz, bell -4 dB 16 kHz left, low-pass 19 kHz right, a neutral bell: 1 s of the stereo "
             "program from 1 s")
-    return [Golden(f"eq/eight_{rate}", rate, f"Eight bands, {what}", make(rate)) for rate in (44100, 48000, 96000)]
+    def make_linear(rate, channels):
+        return lambda: eq.equalize_linear(
+            signals.program(rate)[:channels, rate:2 * rate].astype(np.float64), rate, EQ_BANDS)
+
+    return [
+        *(Golden(f"eq/eight_{rate}", rate, f"Eight bands, {what}", make(rate)) for rate in (44100, 48000, 96000)),
+        *(Golden(f"eq/linear_eight_{rate}", rate, f"Linear phase, delayed by D + P: eight bands, {what}",
+                 make_linear(rate, 2)) for rate in (48000, 96000)),
+        Golden("eq/linear_mono_44100", 44100, f"Linear phase, mono (the left channel): eight bands, {what}",
+               make_linear(44100, 1)),
+    ]
 
 
 def _true_peak_goldens() -> list[Golden]:

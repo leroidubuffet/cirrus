@@ -105,20 +105,28 @@ Biquad Equalizer::design (EqKind kind, double freq, double gainDb, double q, dou
     return { b0, (r0 - r1) / 2.0, -bigB2 / (4.0 * b0), a1, a2 };
 }
 
-void Equalizer::prepare (double sampleRate, int numChannels)
+void Equalizer::prepare (double sampleRate, int numChannels, EqPhase phase)
 {
     if (! (sampleRate > 0.0))
         throw std::invalid_argument ("Equalizer: sample rate must be positive");
-    if (numChannels < 1 || numChannels > 64)
-        throw std::invalid_argument ("Equalizer: unsupported channel count");
+    if (numChannels < 1 || numChannels > 2)
+        throw std::invalid_argument ("Equalizer: mono or stereo only");
     sampleRate_ = sampleRate;
     numChannels_ = numChannels;
+    phase_ = phase;
+    if (phase == EqPhase::linear)
+    {
+        linear_.prepare (sampleRate, numChannels);
+        badRing_.assign ((std::size_t) linear_.latencySamples(), 0);
+    }
     for (auto& b : bands_)
         b.state.assign ((std::size_t) numChannels, {});
     work_.assign ((std::size_t) numChannels * chunk, 0.0);
     mid_.assign ((std::size_t) chunk, 0.0);
     side_.assign ((std::size_t) chunk, 0.0);
-    rampSteps_ = std::max (1, (int) std::lround (rampMs * sampleRate / 1000.0 / updateInterval));
+    // Minimum phase steps every updateInterval samples, linear phase once per block.
+    const int step = phase == EqPhase::linear ? linear_.blockSize() : updateInterval;
+    rampSteps_ = std::max (1, (int) std::lround (rampMs * sampleRate / 1000.0 / step));
     setSettings (settings_);
     reset();
 }
@@ -167,7 +175,46 @@ void Equalizer::setSettings (const EqSettings& s) noexcept
         if (b.active && ! wasActive)
             for (auto& st : b.state)
                 st = {};
+        if (snap || b.active != wasActive)
+            dirty_ = true;  // linear phase designs again at the next block; glides step there
     }
+}
+
+LinearPhaseEqualizer::Bands Equalizer::linearBands() const noexcept
+{
+    LinearPhaseEqualizer::Bands out;
+    for (std::size_t i = 0; i < bands_.size(); ++i)
+    {
+        const auto& b = bands_[i];
+        out[i] = { b.active, settings_.bands[i].kind, settings_.bands[i].placement, b.current.freq, b.current.gain, b.current.q };
+    }
+    return out;
+}
+
+bool Equalizer::stepGlides (bool designSections) noexcept
+{
+    bool changed = false;
+    for (std::size_t i = 0; i < bands_.size(); ++i)
+    {
+        auto& b = bands_[i];
+        if (b.rampLeft == 0)
+            continue;
+        changed = true;
+        const auto kind = settings_.bands[i].kind;
+        if (--b.rampLeft == 0)
+            b.current = b.target;
+        else
+            b.current = { b.current.freq * b.ratio.freq, b.current.gain + b.ratio.gain, b.current.q * b.ratio.q };
+        if (designSections)
+            b.section = design (kind, b.current.freq, b.current.gain, b.current.q, sampleRate_);
+        if (b.rampLeft == 0 && hasGain (kind) && b.current.gain == 0.0)
+        {
+            b.active = false;  // glided to 0 dB: skip it from now on
+            for (auto& st : b.state)
+                st = {};
+        }
+    }
+    return changed;
 }
 
 void Equalizer::reset() noexcept
@@ -184,6 +231,13 @@ void Equalizer::reset() noexcept
             st = {};
     }
     untilUpdate_ = 0;
+    dirty_ = false;
+    if (phase_ == EqPhase::linear)
+    {
+        linear_.reset (linearBands());
+        linearPos_ = badPos_ = 0;
+        std::fill (badRing_.begin(), badRing_.end(), 0);
+    }
 }
 
 void Equalizer::runBand (BandState& b, const EqBand& band, int nch, int offset, int n) noexcept
@@ -234,9 +288,42 @@ void Equalizer::runBand (BandState& b, const EqBand& band, int nch, int offset, 
     }
 }
 
+void Equalizer::processLinear (float* const* channels, int nch, int numSamples) noexcept
+{
+    const int p = linear_.blockSize();
+    const int ring = (int) badRing_.size();
+    for (int i = 0; i < numSamples; ++i)
+    {
+        bool finite = true;
+        for (int ch = 0; ch < nch; ++ch)
+            finite = finite && std::isfinite (channels[ch][i]);
+        for (int ch = 0; ch < numChannels_; ++ch)
+            linear_.input (ch)[linearPos_] = finite && ch < nch ? (double) channels[ch][i] : 0.0;
+        // A non-finite frame went in as silence; its place in the output, the latency
+        // later, is muted.
+        const bool mute = badRing_[(std::size_t) badPos_] != 0;
+        badRing_[(std::size_t) badPos_] = (unsigned char) ! finite;
+        badPos_ = (badPos_ + 1) % ring;
+        for (int ch = 0; ch < nch; ++ch)
+            channels[ch][i] = mute ? 0.0f : (float) linear_.output (ch)[linearPos_];
+        if (++linearPos_ == p)
+        {
+            const bool changed = stepGlides (false) || dirty_;
+            dirty_ = false;
+            linear_.runBlock (linearBands(), changed);
+            linearPos_ = 0;
+        }
+    }
+}
+
 void Equalizer::process (float* const* channels, int numChannels, int numSamples) noexcept
 {
     const int nch = std::min (numChannels, numChannels_);
+    if (phase_ == EqPhase::linear)
+    {
+        processLinear (channels, nch, numSamples);
+        return;
+    }
     for (int start = 0; start < numSamples; start += chunk)
     {
         const int len = std::min (chunk, numSamples - start);
@@ -255,23 +342,7 @@ void Equalizer::process (float* const* channels, int numChannels, int numSamples
         {
             if (untilUpdate_ == 0)
             {
-                for (auto& b : bands_)
-                {
-                    if (b.rampLeft == 0)
-                        continue;
-                    const auto kind = settings_.bands[(std::size_t) (&b - bands_.data())].kind;
-                    if (--b.rampLeft == 0)
-                        b.current = b.target;
-                    else
-                        b.current = { b.current.freq * b.ratio.freq, b.current.gain + b.ratio.gain, b.current.q * b.ratio.q };
-                    b.section = design (kind, b.current.freq, b.current.gain, b.current.q, sampleRate_);
-                    if (b.rampLeft == 0 && hasGain (kind) && b.current.gain == 0.0)
-                    {
-                        b.active = false;  // glided to 0 dB: skip it from now on
-                        for (auto& st : b.state)
-                            st = {};
-                    }
-                }
+                stepGlides (true);
                 untilUpdate_ = updateInterval;
             }
             const int n = std::min (len - offset, untilUpdate_);

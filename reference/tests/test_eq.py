@@ -138,3 +138,81 @@ def test_mono_input():
     assert np.array_equal(eq.equalize(x, FS, [{**band, "placement": "left"}]), stereo)
     for place in ("right", "side"):
         assert np.array_equal(eq.equalize(x, FS, [{**band, "placement": place}]), x)
+
+
+# Linear phase ---------------------------------------------------------------------------
+
+LR_BANDS = [
+    {"kind": "high_pass", "freq": 30.0, "q": 0.7071},
+    {"kind": "bell", "freq": 400.0, "gain_db": -3.0, "q": 1.2},
+    {"kind": "high_shelf", "freq": 10000.0, "gain_db": 3.0, "q": 0.7, "placement": "left"},
+    {"kind": "bell", "freq": 16000.0, "gain_db": -4.0, "q": 2.0, "placement": "right"},
+]
+MS_BANDS = [
+    {"kind": "bell", "freq": 1000.0, "gain_db": 6.0, "q": 1.0, "placement": "mid"},
+    {"kind": "high_shelf", "freq": 5000.0, "gain_db": -4.0, "q": 0.7, "placement": "side"},
+]
+
+
+def tone(f0, frames=FS):
+    t = np.arange(frames) / FS
+    return np.stack([0.3 * np.sin(2 * np.pi * f0 * t), 0.1 * np.sin(2 * np.pi * f0 * t + 0.7)])
+
+
+def level_db(v):
+    return 20.0 * np.log10(np.std(v[-20000:]))
+
+
+def test_linear_phase_is_neutral_bit_for_bit_after_its_latency():
+    d, p = eq.multiband.linear_layout(FS)
+    x = program()
+    for bands in ([], [{"kind": "bell", "freq": 1000.0, "gain_db": 0.0, "q": 1.0}],
+                  [{"kind": "high_pass", "freq": 30.0, "q": 0.7, "enabled": False}]):
+        y = eq.equalize_linear(x, FS, bands)
+        assert np.all(y[:, :d + p] == 0.0)
+        assert np.array_equal(y[:, d + p:], x[:, :-(d + p)])
+
+
+@pytest.mark.parametrize("f0", [100.0, 1000.0, 3000.0, 15000.0])
+def test_linear_phase_has_the_magnitude_of_minimum_phase(f0):
+    # Left, right and stereo bands per channel; mid and side bands in mid and side.
+    x = tone(f0)
+    a, b = eq.equalize(x, FS, LR_BANDS), eq.equalize_linear(x, FS, LR_BANDS)
+    for ch in range(2):
+        assert level_db(b[ch]) == pytest.approx(level_db(a[ch]), abs=0.03)
+    a, b = eq.equalize(x, FS, MS_BANDS), eq.equalize_linear(x, FS, MS_BANDS)
+    for part in (lambda y: y[0] + y[1], lambda y: y[0] - y[1]):
+        assert level_db(part(b)) == pytest.approx(level_db(part(a)), abs=0.03)
+
+
+def test_linear_phase_kernels_are_symmetric():
+    d, _ = eq.multiband.linear_layout(FS)
+    kernels = eq.linear_kernels(LR_BANDS + MS_BANDS, FS, 2)
+    for row in kernels:
+        for k in row:
+            assert len(k) == 2 * d + 1
+            assert np.allclose(k, k[::-1], atol=1e-15)
+
+
+def test_linear_phase_left_and_right_bands_leave_the_other_channel_exact():
+    d, p = eq.multiband.linear_layout(FS)
+    x = program()
+    y = eq.equalize_linear(x, FS, [{"kind": "bell", "freq": 2000.0, "gain_db": 6.0, "q": 1.0, "placement": "left"}])
+    assert np.array_equal(y[1, d + p:], x[1, :-(d + p)])
+    assert not np.allclose(y[0, d + p:], x[0, :-(d + p)])
+
+
+def test_linear_phase_mutes_non_finite_frames_after_its_latency():
+    d, p = eq.multiband.linear_layout(FS)
+    x = program()
+    x[0, 1000] = np.nan
+    y = eq.equalize_linear(x, FS, MS_BANDS)
+    assert np.all(np.isfinite(y))
+    assert np.all(y[:, 1000 + d + p] == 0.0)
+
+
+def test_linear_phase_mono():
+    x = program()[:1]
+    y = eq.equalize_linear(x, FS, [{"kind": "bell", "freq": 2000.0, "gain_db": 6.0, "q": 1.0, "placement": "side"}])
+    d, p = eq.multiband.linear_layout(FS)
+    assert np.array_equal(y[0, d + p:], x[0, :-(d + p)])
