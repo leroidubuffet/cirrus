@@ -6,6 +6,7 @@ add_executable(cirrus_core_tests
     core/LoudnessMeterTests.cpp
     core/OversampledBlockTests.cpp
     core/ClipperTests.cpp
+    core/CompressorTests.cpp
     core/LimiterTests.cpp
     core/TranslationTests.cpp
     core/TruePeakLimiterTests.cpp

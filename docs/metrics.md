@@ -31,12 +31,15 @@ The figure is in dB relative to the fundamental; lower is better. Before it meas
 | `clip-hard` | −102.7 dB | −81.6 dB | −71.7 dB | −100 / −80 / −70 dB |
 | `clip-soft` (knee 0.5) | −142.5 dB | −104.8 dB | −89.6 dB | −120 / −101 / −86 dB |
 | `limit` (sample peak) | −78.5 dB | −78.5 dB | −159.7 dB | −75 / −75 / −120 dB |
+| `compress` (defaults, RMS detector) | −129.9 dB | −144.1 dB | −152.4 dB | −120 dB |
+| `compress-peak` (defaults, peak detector) | −83.7 dB | −83.8 dB | −96.8 dB | −80 / −80 / −93 dB |
+| `compress-fast` (fast and hard, peak detector) | −59.7 dB | −59.6 dB | −68.2 dB | −56 / −56 / −65 dB |
 | `limit-tp` (delivery limiter) | −147.4 dB | −147.3 dB | −166.5 dB | −120 dB |
 | `chain` (defaults) | −147.4 dB | −147.3 dB | −166.5 dB | −120 dB |
 
 Measured on an Apple M2. The clipper figures agree with the Python reference's published table ([clipper.md](clipper.md)) to within 0.3 dB, and its limits are the Python tests'. The other limits sit about 3 dB above the first measurement, to catch regressions rather than grade the module, and never below −120 dB: past that, figures are rounding noise that differs between compilers and processors.
 
-The sample-peak limiter aliases most, because its gain changes at the base rate; it is not part of the delivery chain. The M2 gate (#39) asks for published figures for every nonlinear module: each new module adds its rows here and in `tools/cli/src/Aliasing.cpp`.
+The weakest figures come from modules that run at the base rate. The sample-peak limiter and the compressor's peak detector follow the largest sample, which drifts as a sine slides past the sample grid; the fast compressor's gain also follows the waveform within each cycle. None of them is a default: the delivery chain uses the true-peak limiter, and the compressor an RMS detector ([compressor.md](compressor.md)). The M2 gate (#39) asks for published figures for every nonlinear module: each new module adds its rows here and in `tools/cli/src/Aliasing.cpp`.
 
 ## How the export works
 

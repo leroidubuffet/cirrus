@@ -22,6 +22,27 @@
       "frames": 2048,
       "sample_rate": 192000
     },
+    "compressor/default_48000": {
+      "channels": 2,
+      "description": "Threshold -18 dB, ratio 2, knee 6 dB, attack 30 ms, release 200 ms, adaptive 1, RMS 5 ms: 2 s of the stereo program from 1 s",
+      "file": "compressor/default_48000.f32",
+      "frames": 96000,
+      "sample_rate": 48000
+    },
+    "compressor/hard_44100": {
+      "channels": 2,
+      "description": "Threshold -30 dB, ratio 8, no knee, attack 1 ms, release 50 ms, adaptive 0, makeup +6 dB, peak detector: 2 s of the stereo program from 1 s",
+      "file": "compressor/hard_44100.f32",
+      "frames": 88200,
+      "sample_rate": 44100
+    },
+    "compressor/parallel_96000": {
+      "channels": 2,
+      "description": "Threshold -24 dB, ratio 4, knee 12 dB, attack 10 ms, release 300 ms, adaptive 0.5, makeup +3 dB, mix 0.5, sidechain high-pass 100 Hz, RMS 20 ms: 2 s of the stereo program from 1 s",
+      "file": "compressor/parallel_96000.f32",
+      "frames": 192000,
+      "sample_rate": 96000
+    },
     "dither/flat16_44100": {
       "channels": 2,
       "description": "16-bit TPDF, no shaping: 0.25 s of the stereo program times 2^-6",
