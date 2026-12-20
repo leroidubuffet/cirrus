@@ -2,7 +2,7 @@
 
 `core::Compressor` (issue #34) is the wideband compressor of the dynamics section. The Python reference is `reference/cirrus_ref/compressor.py`. The C++ class matches its golden outputs at 44.1, 48 and 96 kHz bit for bit, well inside the 1e-6 tolerance, in peak and RMS modes, with and without the sidechain filter, makeup and parallel mix.
 
-The multiband compressor with LR4 crossovers, and the linear-phase crossovers after it, build on this class in later pull requests.
+The [multiband compressor](multiband.md) runs one of these per band.
 
 ## Settings
 

@@ -163,6 +163,7 @@ namespace
         { "compress", 1000.0, -120.0 },      { "compress", 5000.0, -120.0 },      { "compress", 9000.0, -120.0 },
         { "compress-peak", 1000.0, -80.0 },  { "compress-peak", 5000.0, -80.0 },  { "compress-peak", 9000.0, -93.0 },
         { "compress-fast", 1000.0, -56.0 },  { "compress-fast", 5000.0, -56.0 },  { "compress-fast", 9000.0, -65.0 },
+        { "multiband", 1000.0, -120.0 },     { "multiband", 5000.0, -120.0 },     { "multiband", 9000.0, -120.0 },
         { "limit-tp", 1000.0, -120.0 },  { "limit-tp", 5000.0, -120.0 },  { "limit-tp", 9000.0, -120.0 },
         { "chain", 1000.0, -120.0 },     { "chain", 5000.0, -120.0 },     { "chain", 9000.0, -120.0 },
     };

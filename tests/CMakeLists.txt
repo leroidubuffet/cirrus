@@ -8,6 +8,7 @@ add_executable(cirrus_core_tests
     core/ClipperTests.cpp
     core/CompressorTests.cpp
     core/LimiterTests.cpp
+    core/MultibandTests.cpp
     core/TranslationTests.cpp
     core/TruePeakLimiterTests.cpp
     core/DitherTests.cpp

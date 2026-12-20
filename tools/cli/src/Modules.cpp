@@ -4,6 +4,7 @@
 #include <cirrus/core/Clipper.h>
 #include <cirrus/core/Compressor.h>
 #include <cirrus/core/Limiter.h>
+#include <cirrus/core/MultibandCompressor.h>
 #include <cirrus/core/OversampledBlock.h>
 #include <cirrus/core/TruePeakLimiter.h>
 
@@ -69,6 +70,7 @@ std::map<std::string, Module> makeModules()
     fast.rmsMs = 0.0;
     core::CompressorSettings peak;
     peak.rmsMs = 0.0;
+    auto multiband = std::make_shared<core::MultibandCompressor>();
     auto limiter = std::make_shared<core::Limiter>();
     auto truePeakLimiter = std::make_shared<core::TruePeakLimiter>();
     return {
@@ -93,6 +95,16 @@ std::map<std::string, Module> makeModules()
         { "compress-peak", compress (peak, "Wideband compressor with its defaults but the peak detector") },
         { "compress-fast", compress (fast, "Wideband compressor, fast and hard: -30 dB, 8:1, no knee, 1 ms attack, "
                                            "50 ms release, peak detector") },
+        { "multiband", Module { "Multiband compressor with its defaults: LR4 crossovers at 150 and 2500 Hz, three bands "
+                                "with the wideband defaults (20 ms RMS in the low band)",
+                                [multiband] (const Audio& a, int)
+                                {
+                                    multiband->prepare (a.sampleRate, a.numChannels());
+                                    multiband->setSettings ({});
+                                    multiband->reset();
+                                    return multiband->latencySamples();
+                                },
+                                [multiband] (float* const* ch, int c, int s) { multiband->process (ch, c, s); } } },
         { "clip-hard", clip (0.0, "Hard clipper at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
         { "clip-soft", clip (0.5, "Soft clipper (knee 0.5) at -1 dBFS with ADAA, inside the linear-phase oversampled block") },
         { "oversample-linear", oversample (core::OversamplingMode::linearPhase,

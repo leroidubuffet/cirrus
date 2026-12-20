@@ -24,7 +24,7 @@ import functools
 
 import numpy as np
 
-from . import clipper, compressor, dither, limiter, loudness, oversampling, signals, true_peak
+from . import clipper, compressor, dither, limiter, loudness, multiband, oversampling, signals, true_peak
 
 GOLDEN_DIR = Path(__file__).resolve().parents[2] / "tests" / "golden"
 MANIFEST = "manifest.json"
@@ -165,6 +165,33 @@ def _compressor_goldens() -> list[Golden]:
     ]
 
 
+MULTIBAND_THREE = ([150.0, 2500.0], [
+    {"threshold_db": -24.0, "ratio": 3.0, "attack_ms": 50.0, "release_ms": 300.0, "rms_ms": 20.0},
+    {"threshold_db": -20.0, "ratio": 2.0},
+    {"threshold_db": -22.0, "ratio": 3.0, "attack_ms": 10.0, "release_ms": 100.0},
+])
+MULTIBAND_FOUR = ([80.0, 600.0, 5000.0], [
+    {"threshold_db": -30.0, "ratio": 4.0, "knee_db": 0.0, "rms_ms": 0.0, "adaptive": 0.0},
+    {"threshold_db": -26.0, "ratio": 2.5, "makeup_db": 2.0, "sidechain_hz": 200.0},
+    {"ratio": 1.0},
+    {"threshold_db": -28.0, "ratio": 6.0, "attack_ms": 2.0, "release_ms": 60.0, "mix": 0.5},
+])
+
+
+def _multiband_goldens() -> list[Golden]:
+    what = "2 s of the stereo program from 1 s"
+    return [
+        Golden("multiband/three_48000", 48000,
+               f"LR4 at 150 and 2500 Hz; bands -24 dB 3:1 RMS 20 ms, -20 dB 2:1, -22 dB 3:1 fast: {what}",
+               lambda: multiband.compress(_compressor_input(48000), 48000, *MULTIBAND_THREE)[0]),
+        Golden("multiband/four_44100", 44100,
+               f"LR4 at 80, 600 and 5000 Hz; peak, sidechain and makeup, neutral, parallel bands: {what}",
+               lambda: multiband.compress(_compressor_input(44100), 44100, *MULTIBAND_FOUR)[0]),
+        Golden("multiband/neutral_96000", 96000, f"LR4 at 300 Hz, both bands ratio 1 (the allpassed input): {what}",
+               lambda: multiband.compress(_compressor_input(96000), 96000, [300.0], [{"ratio": 1.0}] * 2)[0]),
+    ]
+
+
 def _true_peak_goldens() -> list[Golden]:
     def half(rate):
         return _limiter_input(rate)[:, : rate // 2]
@@ -228,6 +255,7 @@ GOLDENS: list[Golden] = [
     *_clipper_goldens(),
     *_limiter_goldens(),
     *_compressor_goldens(),
+    *_multiband_goldens(),
     *_true_peak_goldens(),
     *_dither_goldens(),
 ]

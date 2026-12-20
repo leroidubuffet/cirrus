@@ -191,6 +191,27 @@
       "file": "loudness/program_96000_values.json",
       "sample_rate": 96000
     },
+    "multiband/four_44100": {
+      "channels": 2,
+      "description": "LR4 at 80, 600 and 5000 Hz; peak, sidechain and makeup, neutral, parallel bands: 2 s of the stereo program from 1 s",
+      "file": "multiband/four_44100.f32",
+      "frames": 88200,
+      "sample_rate": 44100
+    },
+    "multiband/neutral_96000": {
+      "channels": 2,
+      "description": "LR4 at 300 Hz, both bands ratio 1 (the allpassed input): 2 s of the stereo program from 1 s",
+      "file": "multiband/neutral_96000.f32",
+      "frames": 192000,
+      "sample_rate": 96000
+    },
+    "multiband/three_48000": {
+      "channels": 2,
+      "description": "LR4 at 150 and 2500 Hz; bands -24 dB 3:1 RMS 20 ms, -20 dB 2:1, -22 dB 3:1 fast: 2 s of the stereo program from 1 s",
+      "file": "multiband/three_48000.f32",
+      "frames": 96000,
+      "sample_rate": 48000
+    },
     "oversampling/iir_44100_round_trip": {
       "channels": 1,
       "description": "Up then down of 2048 samples of signals.lcg_noise(seed 3) at 0.5, iir mode at 44100 Hz",
