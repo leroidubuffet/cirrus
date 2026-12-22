@@ -23,6 +23,10 @@ The audio callback must be real-time safe. Several features need heavy, non-real
 - Instances share resources fairly in large sessions.
 - Inter-process communication is needed for ML, adding complexity in M3.
 
+## Implementation notes
+
+- 2026-12-22, issue #92: `core::WorkerPool` is the pool of point 2, used first by the linear-phase EQ and crossovers for FIR design. Each engine has one job in flight at most, so the hand-off of point 3 is a single-slot queue: one atomic state word (idle, posted, running, done). The audio thread never wakes a worker, since that is a system call; workers look for posted jobs every millisecond while any engine is in the pool, and the pool's threads stop when the last engine leaves. Point 7 is done for the partitioned convolution: each block's work is spread over the next block's callbacks, for a fixed added latency of one block, and the bench measures each engine's worst callback (docs/performance.md).
+
 ## Alternatives considered
 
 - One worker thread per instance: simpler, but oversubscribes CPU in album sessions.

@@ -31,8 +31,9 @@ the LR4 high-pass, because the Butterworth pair is power complementary. So
     band 1 = h_1 x,  band k = (h_k - h_(k-1)) x,  band N = d x - h_(N-1) x
 
 and the bands sum to x delayed by D, exactly. The C++ class runs the FIRs
-as uniformly partitioned FFT convolutions in blocks of P samples, which
-adds P: the latency is D + P (linear_layout).
+as uniformly partitioned FFT convolutions in blocks of P samples and spreads
+each block's work over the next block's callbacks, which adds 2P: the
+latency is D + 2P (linear_latency).
 
 Multiband compressor. Each band goes through its own compressor
 (compressor.compress, detecting on that band, channels linked), and the
@@ -57,9 +58,15 @@ MAX_BANDS = 4
 
 def linear_layout(sample_rate: float) -> tuple[int, int]:
     """(D, P): the linear-phase FIR half length and the convolution block, scaled with
-    the rate so the latency D + P is about 100 ms at every rate."""
+    the rate so the latency is about the same at every rate."""
     scale = 1 if sample_rate <= 50000 else 2 if sample_rate <= 100000 else 4
     return 4096 * scale, 512 * scale
+
+
+def linear_latency(sample_rate: float) -> int:
+    """D + 2P: the FIR centre, one block to collect and one to compute (issue #92)."""
+    d, p = linear_layout(sample_rate)
+    return d + 2 * p
 
 
 def linear_kernel(freq: float, sample_rate: float, half_length: int) -> np.ndarray:
@@ -135,7 +142,7 @@ def compress(x: np.ndarray, sample_rate: float, crossovers: list[float],
              bands: list[dict], phase: str = "minimum") -> tuple[np.ndarray, list[np.ndarray]]:
     """Multiband compression. bands holds one dict of compressor.compress keyword
     arguments per band; phase is "minimum" (LR4) or "linear". Returns (output,
-    reduction in dB per band and frame). Linear output is delayed by D + P."""
+    reduction in dB per band and frame). Linear output is delayed by D + 2P."""
     if len(bands) != len(crossovers) + 1:
         raise ValueError("need one band setting per band")
     x = np.asarray(x, dtype=np.float64)
@@ -144,8 +151,8 @@ def compress(x: np.ndarray, sample_rate: float, crossovers: list[float],
     if phase == "linear":
         d, p = linear_layout(sample_rate)
         frames = x.shape[1]
-        clean = np.concatenate([np.zeros((x.shape[0], p)), clean], axis=1)[:, :frames]
-        bad = np.concatenate([np.zeros(d + p, dtype=bool), bad])[:frames]
+        clean = np.concatenate([np.zeros((x.shape[0], 2 * p)), clean], axis=1)[:, :frames]
+        bad = np.concatenate([np.zeros(d + 2 * p, dtype=bool), bad])[:frames]
         parts = split_linear(clean, sample_rate, crossovers)
     elif phase == "minimum":
         parts = split(clean, sample_rate, crossovers)

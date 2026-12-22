@@ -92,6 +92,10 @@ def from_bench(doc):
     cb = doc["callback_ms"]
     out.append(metric("bench.callback.p999", "Callback time", cb["p999"], "ms", "lower", noisy=True))
     out.append(metric("bench.callback.worst", "Callback time", cb["worst"], "ms", "lower", noisy=True))
+    # The linear-phase engines (#92), each at 44.1 and 48 kHz; older files have none.
+    for row in doc.get("linear_callback_ms", []):
+        out.append(metric(f"bench.callback.{row['engine']}.{int(row['rate'])}.worst", "Callback time", row["worst"], "ms",
+                          "lower", noisy=True))
     return out
 
 

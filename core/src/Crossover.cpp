@@ -40,7 +40,7 @@ Biquad Biquad::allpass (double freq, double sampleRate) noexcept
     return { (1.0 - alpha) / a0, -2.0 * cw / a0, (1.0 + alpha) / a0, -2.0 * cw / a0, (1.0 - alpha) / a0 };
 }
 
-void Crossover::prepare (double sampleRate, int numChannels, CrossoverPhase phase)
+void Crossover::prepare (double sampleRate, int numChannels, CrossoverPhase phase, DesignMode mode)
 {
     if (! (sampleRate > 0.0))
         throw std::invalid_argument ("Crossover: sample rate must be positive");
@@ -51,7 +51,7 @@ void Crossover::prepare (double sampleRate, int numChannels, CrossoverPhase phas
     state_.assign ((std::size_t) numChannels, {});
     phase_ = phase;
     if (phase == CrossoverPhase::linear)
-        linear_.prepare (sampleRate, numChannels);
+        linear_.prepare (sampleRate, numChannels, mode);
     const double rampSamples = rampMs * sampleRate / 1000.0;
     rampSteps_ = std::max (1, (int) std::lround (rampSamples / updateInterval));
     setBands (numBands_, target_);

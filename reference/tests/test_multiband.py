@@ -100,10 +100,11 @@ def test_non_finite_frames_are_muted_and_do_not_stick():
 
 @pytest.mark.parametrize("rate, layout", [(44100, (4096, 512)), (48000, (4096, 512)), (96000, (8192, 1024)),
                                           (192000, (16384, 2048))])
-def test_linear_layout_keeps_the_latency_near_100_ms(rate, layout):
+def test_linear_layout_keeps_the_latency_near_110_ms(rate, layout):
     assert multiband.linear_layout(rate) == layout
     d, p = layout
-    assert 0.09 < (d + p) / rate < 0.11
+    assert multiband.linear_latency(rate) == d + 2 * p
+    assert 0.1 < (d + 2 * p) / rate < 0.12
 
 
 @pytest.mark.parametrize("f, floor_db", [(20.0, -65.0), (40.0, -120.0), (150.0, -120.0), (2500.0, -120.0),
@@ -144,16 +145,16 @@ def test_linear_bands_hold_their_frequencies():
 
 def test_linear_neutral_bands_return_the_input_delayed_by_the_latency():
     x = program()
-    d, p = multiband.linear_layout(FS)
+    latency = multiband.linear_latency(FS)
     y, _ = multiband.compress(x, FS, [150.0, 2500.0], [NEUTRAL] * 3, phase="linear")
-    assert np.max(np.abs(y[:, d + p:] - x[:, :-(d + p)])) < 1e-12
-    assert np.max(np.abs(y[:, : d + p])) < 1e-12
+    assert np.max(np.abs(y[:, latency:] - x[:, :-latency])) < 1e-12
+    assert np.max(np.abs(y[:, :latency])) < 1e-12
 
 
 def test_linear_non_finite_frames_are_muted_at_the_output():
     x = program()
     x[0, 1000] = np.nan
-    d, p = multiband.linear_layout(FS)
+    latency = multiband.linear_latency(FS)
     y, _ = multiband.compress(x, FS, [150.0, 2500.0], [{"threshold_db": -24.0}] * 3, phase="linear")
     assert np.all(np.isfinite(y))
-    assert np.all(y[:, 1000 + d + p] == 0.0)
+    assert np.all(y[:, 1000 + latency] == 0.0)

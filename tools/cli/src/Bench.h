@@ -20,7 +20,8 @@ namespace budget
 } // namespace budget
 
 /** bench: the M1 performance gate (issue #30). Measures the limiter's and the chain's share of a
-    core at each rate, and the worst callback at 64 samples and 48 kHz. --check fails over budget;
+    core at each rate, the worst callback at 64 samples and 48 kHz, and the worst callback of
+    each linear-phase engine at 64 samples, 44.1 and 48 kHz, while its settings move (#92). --check fails over budget;
     --margin X multiplies the budgets, for shared machines such as CI runners. */
 int bench (const Args& args);
 } // namespace cirrus::cli

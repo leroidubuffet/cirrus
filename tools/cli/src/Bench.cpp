@@ -1,6 +1,8 @@
 #include "Bench.h"
 
 #include <cirrus/core/Chain.h>
+#include <cirrus/core/Equalizer.h>
+#include <cirrus/core/MultibandCompressor.h>
 #include <cirrus/core/TruePeakLimiter.h>
 #include <cirrus/core/Version.h>
 
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <memory>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -181,6 +184,139 @@ namespace
         return r;
     }
 
+    // ---- Linear-phase engines (issue #92) ----------------------------------------------
+
+    enum class Engine
+    {
+        eq,        ///< the EQ in linear phase: eight bands that use all four stereo entries
+        multiband  ///< the multiband compressor on four linear-phase bands
+    };
+
+    constexpr Engine engines[] { Engine::eq, Engine::multiband };
+
+    const char* name (Engine e) { return e == Engine::eq ? "linear-phase EQ" : "linear-phase multiband"; }
+    const char* key (Engine e) { return e == Engine::eq ? "eq_linear" : "multiband_linear"; }
+
+    /** An engine in real-time mode (designs on the worker pool) whose settings move in every
+        callback, so a design is always under way and every block crossfades. */
+    struct LinearSubject
+    {
+        Engine engine;
+        double rate;
+        core::Equalizer eq;
+        core::MultibandCompressor multiband;
+        core::EqSettings eqSettings;
+        core::MultibandSettings multibandSettings;
+
+        LinearSubject (Engine e, double r) : engine (e), rate (r)
+        {
+            using core::EqKind, core::EqPlacement;
+            if (engine == Engine::eq)
+            {
+                eqSettings.bands = { core::EqBand { true, EqKind::highPass, 30.0, 0.0, 0.7071, EqPlacement::stereo },
+                                     core::EqBand { true, EqKind::lowShelf, 120.0, 2.0, 0.7, EqPlacement::mid },
+                                     core::EqBand { true, EqKind::bell, 400.0, -3.0, 1.2, EqPlacement::stereo },
+                                     core::EqBand { true, EqKind::bell, 3000.0, 2.5, 0.9, EqPlacement::side },
+                                     core::EqBand { true, EqKind::highShelf, 10000.0, 3.0, 0.7, EqPlacement::stereo },
+                                     core::EqBand { true, EqKind::bell, 16000.0, -4.0, 2.0, EqPlacement::left },
+                                     core::EqBand { true, EqKind::lowPass, 19000.0, 0.0, 0.7071, EqPlacement::right },
+                                     core::EqBand { true, EqKind::bell, 1000.0, 2.0, 1.0, EqPlacement::stereo } };
+                eq.prepare (rate, 2, core::EqPhase::linear, core::DesignMode::background);
+                eq.setSettings (eqSettings);
+                eq.reset();
+            }
+            else
+            {
+                multibandSettings.numBands = 4;
+                multibandSettings.crossoverHz = { 120.0, 1000.0, 6000.0 };
+                for (auto& b : multibandSettings.bands)
+                    b.thresholdDb = -24.0;
+                multiband.prepare (rate, 2, core::CrossoverPhase::linear, core::DesignMode::background);
+                multiband.setSettings (multibandSettings);
+                multiband.reset();
+            }
+        }
+
+        void process (float* const* p, int n, double t) noexcept
+        {
+            const double swing = std::sin (2.0 * 3.14159265358979 * 0.5 * t);
+            if (engine == Engine::eq)
+            {
+                eqSettings.bands[7].gainDb = 2.0 + 4.0 * swing;
+                eqSettings.bands[3].freqHz = 3000.0 * std::pow (2.0, swing);
+                eq.setSettings (eqSettings);
+                eq.process (p, 2, n);
+            }
+            else
+            {
+                const double scale = std::pow (2.0, 0.5 * swing);
+                multibandSettings.crossoverHz = { 120.0 * scale, 1000.0 * scale, 6000.0 * scale };
+                multiband.setSettings (multibandSettings);
+                multiband.process (p, 2, n);
+            }
+        }
+
+        /** Real time gives a worker a whole block (10.7 ms) to design; the bench runs far
+            faster, so it waits, untimed, and each design lands at the next block. */
+        void waitForDesign() const noexcept
+        {
+            if (engine == Engine::eq)
+                eq.waitForDesign();
+            else
+                multiband.waitForDesign();
+        }
+    };
+
+    struct EngineCallbacks
+    {
+        Engine engine;
+        double rate;
+        Callbacks timing;
+    };
+
+    /** As callbacks(), for one linear-phase engine at one rate. */
+    EngineCallbacks engineCallbacks (Engine engine, double rate, double seconds, int passes)
+    {
+        constexpr int block = 64;
+        const auto source = programme (rate, seconds + 1.0);
+        const auto warm = (std::size_t) rate;
+        std::vector<double> ms;
+        double rawWorst = 0.0;
+        for (int pass = 0; pass < passes; ++pass)
+        {
+            auto x = source;
+            auto subject = std::make_unique<LinearSubject> (engine, rate);
+            std::size_t k = 0;
+            for (std::size_t at = 0; at + block <= x[0].size(); at += block)
+            {
+                float* p[2] { x[0].data() + at, x[1].data() + at };
+                const auto start = Clock::now();
+                subject->process (p, block, (double) at / rate);
+                const double t = std::chrono::duration<double, std::milli> (Clock::now() - start).count();
+                subject->waitForDesign();
+                if (at < warm)
+                    continue;
+                rawWorst = std::max (rawWorst, t);
+                if (pass == 0)
+                    ms.push_back (t);
+                else
+                    ms[k] = std::min (ms[k], t);
+                ++k;
+            }
+        }
+        Callbacks r;
+        r.rawWorstMs = rawWorst;
+        r.count = ms.size();
+        double sum = 0.0;
+        for (double v : ms)
+            sum += v;
+        r.meanMs = sum / (double) ms.size();
+        std::sort (ms.begin(), ms.end());
+        r.p999Ms = ms[(std::size_t) (0.999 * (double) (ms.size() - 1))];
+        r.worstMs = ms.back();
+        return { engine, rate, r };
+    }
+
     void writeFile (const std::string& path, const std::string& text, bool append)
     {
         std::ofstream f (path, append ? std::ios::app : std::ios::trunc);
@@ -203,6 +339,11 @@ int bench (const Args& args)
         for (double rate : { 44100.0, 48000.0, 96000.0, 192000.0 })
             shares.push_back (cpuShare (c, rate, seconds));
     const auto cb = callbacks (seconds, 5);
+    // Three seconds each: every block waits for a design, so longer runs mostly wait.
+    std::vector<EngineCallbacks> linear;
+    for (Engine e : engines)
+        for (double rate : { 44100.0, 48000.0 })
+            linear.push_back (engineCallbacks (e, rate, std::min (seconds, 3.0), 5));
 
     // The gate: the limiter and the default chain within their shares at 44.1 and 48 kHz,
     // and the worst callback.
@@ -216,7 +357,10 @@ int bench (const Args& args)
             cpuOk = false;
     }
     const bool callbackOk = cb.worstMs <= budget::worstCallbackMs * margin;
-    const bool passed = cpuOk && callbackOk;
+    bool linearOk = true;
+    for (const auto& l : linear)
+        linearOk = linearOk && l.timing.worstMs <= budget::worstCallbackMs * margin;
+    const bool passed = cpuOk && callbackOk && linearOk;
 
     std::ostringstream md;
     char line[512];
@@ -247,6 +391,17 @@ int bench (const Args& args)
                    cb.count, cb.meanMs, cb.p999Ms, cb.worstMs, budget::deadlineMs, budget::worstCallbackMs * margin, callbackOk ? "met" : "MISSED",
                    cb.rawWorstMs);
     md << line;
+    md << "\nLinear-phase engines (#92), designing on the worker pool while their settings move in every callback, "
+          "64-sample callbacks over 3 s, each its fastest of 5 passes:\n\n| Engine | Rate | Mean | 99.9th percentile | Worst | Slowest single |\n|---|---|---|---|---|---|\n";
+    for (const auto& l : linear)
+    {
+        std::snprintf (line, sizeof (line), "| %s | %.1f kHz | %.4f ms | %.4f ms | %.4f ms | %.4f ms |\n", name (l.engine), l.rate / 1000.0,
+                       l.timing.meanMs, l.timing.p999Ms, l.timing.worstMs, l.timing.rawWorstMs);
+        md << line;
+    }
+    std::snprintf (line, sizeof (line), "\nBudget for the worst callback of each engine %.3f ms: **%s**.\n", budget::worstCallbackMs * margin,
+                   linearOk ? "met" : "MISSED");
+    md << line;
 
     std::ostringstream js;
     js << "{\n  \"version\": \"" << core::versionLabel() << "\",\n  \"margin\": " << margin << ",\n  \"passed\": " << (passed ? "true" : "false")
@@ -255,7 +410,14 @@ int bench (const Args& args)
         js << (i ? ", " : "") << "{\"chain\": \"" << key (shares[i].config) << "\", \"rate\": " << shares[i].rate
            << ", \"percent\": " << shares[i].percent << "}";
     js << "],\n  \"callback_ms\": {\"count\": " << cb.count << ", \"mean\": " << cb.meanMs << ", \"p999\": " << cb.p999Ms << ", \"worst\": " << cb.worstMs
-       << ", \"raw_worst\": " << cb.rawWorstMs << "}\n}\n";
+       << ", \"raw_worst\": " << cb.rawWorstMs << "},\n  \"linear_callback_ms\": [";
+    for (std::size_t i = 0; i < linear.size(); ++i)
+    {
+        const auto& l = linear[i];
+        js << (i ? ", " : "") << "{\"engine\": \"" << key (l.engine) << "\", \"rate\": " << l.rate << ", \"mean\": " << l.timing.meanMs
+           << ", \"p999\": " << l.timing.p999Ms << ", \"worst\": " << l.timing.worstMs << ", \"raw_worst\": " << l.timing.rawWorstMs << "}";
+    }
+    js << "]\n}\n";
 
     if (args.flag ("markdown-out"))
         writeFile (args.get ("markdown-out", ""), md.str() + "\n", true);

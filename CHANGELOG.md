@@ -8,9 +8,10 @@ Every release has a section here, headed `## [version]` exactly as the tag names
 
 - Wideband compressor: log-domain gain computer with a soft knee, program-dependent release, RMS or peak detection, sidechain high-pass, makeup and parallel mix; its aliasing is measured with the other modules (#34).
 - Multiband compressor on fourth-order Linkwitz-Riley crossovers, up to four bands that sum flat, with gliding crossover changes (#34).
-- Linear-phase crossovers with the same band magnitudes, summing to a pure delay, at a constant latency of about 100 ms (#34).
+- Linear-phase crossovers with the same band magnitudes, summing to a pure delay, at a constant latency of about 107 ms at 48 kHz (#34, #92).
 - Parametric EQ: eight bands of matched second-order filters that keep their shape up to Nyquist, each on stereo, left, right, mid or side (#32).
 - Linear-phase EQ: each band's magnitude with no phase, M/S bands included, at the linear-phase crossovers' constant latency; neutral settings give the input delayed, bit for bit (#32).
+- Linear-phase engines in real time: each block's convolution spread over the next block's callbacks, and filter design on a shared, low-priority worker pool, so the worst callback at 64 samples stays near 0.02 to 0.04 ms while settings move; the bench measures it (#92).
 
 ### Delivery limiter (M1)
 

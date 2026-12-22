@@ -105,7 +105,7 @@ Biquad Equalizer::design (EqKind kind, double freq, double gainDb, double q, dou
     return { b0, (r0 - r1) / 2.0, -bigB2 / (4.0 * b0), a1, a2 };
 }
 
-void Equalizer::prepare (double sampleRate, int numChannels, EqPhase phase)
+void Equalizer::prepare (double sampleRate, int numChannels, EqPhase phase, DesignMode mode)
 {
     if (! (sampleRate > 0.0))
         throw std::invalid_argument ("Equalizer: sample rate must be positive");
@@ -116,7 +116,7 @@ void Equalizer::prepare (double sampleRate, int numChannels, EqPhase phase)
     phase_ = phase;
     if (phase == EqPhase::linear)
     {
-        linear_.prepare (sampleRate, numChannels);
+        linear_.prepare (sampleRate, numChannels, mode);
         badRing_.assign ((std::size_t) linear_.latencySamples(), 0);
     }
     for (auto& b : bands_)
@@ -292,27 +292,37 @@ void Equalizer::processLinear (float* const* channels, int nch, int numSamples) 
 {
     const int p = linear_.blockSize();
     const int ring = (int) badRing_.size();
-    for (int i = 0; i < numSamples; ++i)
+    for (int start = 0; start < numSamples;)
     {
-        bool finite = true;
-        for (int ch = 0; ch < nch; ++ch)
-            finite = finite && std::isfinite (channels[ch][i]);
-        for (int ch = 0; ch < numChannels_; ++ch)
-            linear_.input (ch)[linearPos_] = finite && ch < nch ? (double) channels[ch][i] : 0.0;
-        // A non-finite frame went in as silence; its place in the output, the latency
-        // later, is muted.
-        const bool mute = badRing_[(std::size_t) badPos_] != 0;
-        badRing_[(std::size_t) badPos_] = (unsigned char) ! finite;
-        badPos_ = (badPos_ + 1) % ring;
-        for (int ch = 0; ch < nch; ++ch)
-            channels[ch][i] = mute ? 0.0f : (float) linear_.output (ch)[linearPos_];
-        if (++linearPos_ == p)
+        const int n = std::min (numSamples - start, p - linearPos_);
+        const double* out[2] { linear_.output (0), linear_.output (numChannels_ - 1) };
+        for (int i = start; i < start + n; ++i)
         {
-            const bool changed = stepGlides (false) || dirty_;
-            dirty_ = false;
-            linear_.runBlock (linearBands(), changed);
-            linearPos_ = 0;
+            const int at = linearPos_ + i - start;
+            bool finite = true;
+            for (int ch = 0; ch < nch; ++ch)
+                finite = finite && std::isfinite (channels[ch][i]);
+            for (int ch = 0; ch < numChannels_; ++ch)
+                linear_.input (ch)[at] = finite && ch < nch ? (double) channels[ch][i] : 0.0;
+            // A non-finite frame went in as silence; its place in the output, the latency
+            // later, is muted.
+            const bool mute = badRing_[(std::size_t) badPos_] != 0;
+            badRing_[(std::size_t) badPos_] = (unsigned char) ! finite;
+            badPos_ = (badPos_ + 1) % ring;
+            for (int ch = 0; ch < nch; ++ch)
+                channels[ch][i] = mute ? 0.0f : (float) out[ch][at];
         }
+        start += n;
+        linearPos_ += n;
+        if (linearPos_ < p)
+        {
+            linear_.work (linearPos_);  // the previous block's convolution, a slice at a time
+            continue;
+        }
+        const bool changed = stepGlides (false) || dirty_;
+        dirty_ = false;
+        linear_.endBlock (linearBands(), changed);
+        linearPos_ = 0;
     }
 }
 

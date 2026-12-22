@@ -2,9 +2,11 @@
 
 #include "cirrus/core/PartitionedConvolution.h"
 #include "cirrus/core/Realtime.h"
+#include "cirrus/core/WorkerPool.h"
 
 #include <array>
 #include <complex>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -20,10 +22,13 @@ namespace cirrus::core
     split_linear) explains the design.
 
     The FIRs run as uniformly partitioned FFT convolutions (overlap-save) in
-    blocks of P samples, so the latency is D + P whatever the settings: about
-    100 ms at every rate (layout()). The work happens once per P samples.
-    Frequency changes step over 20 ms, one step per block, each crossfaded
-    across its block from the old filters to the new.
+    blocks of P samples. A block's convolution is spread over the callbacks of
+    the next block (issue #92), so the latency is D + 2P whatever the settings:
+    about 107 ms at 48 kHz (layout()). Frequency changes step over 20 ms, one
+    step per block, each crossfaded across its block from the old filters to
+    the new. The filters are designed at the block where they change
+    (DesignMode::synchronous) or on the WorkerPool (DesignMode::background),
+    where a step lands a few milliseconds later.
 */
 class LinearPhaseCrossover
 {
@@ -33,46 +38,66 @@ public:
 
     /** (D, P) for a sample rate, as multiband.linear_layout. */
     static std::pair<int, int> layout (double sampleRate) noexcept;
+    /** D + 2P, as multiband.linear_latency. */
+    static int latency (double sampleRate) noexcept
+    {
+        const auto [d, p] = layout (sampleRate);
+        return d + 2 * p;
+    }
 
-    /** Allocates. The caller (Crossover) has checked the rate and channel count. */
-    void prepare (double sampleRate, int numChannels);
+    LinearPhaseCrossover();
+    ~LinearPhaseCrossover();
+    LinearPhaseCrossover (LinearPhaseCrossover&&) noexcept;
+    LinearPhaseCrossover& operator= (LinearPhaseCrossover&&) noexcept;
+
+    /** Allocates. The caller (Crossover) has checked the rate and channel count. In
+        background mode the crossover joins the WorkerPool. */
+    void prepare (double sampleRate, int numChannels, DesignMode mode);
 
     /** Frequencies already clamped by Crossover. Changing numBands clears the state. */
     void setBands (int numBands, const std::array<double, maxFilters>& frequencies) noexcept;
 
     void reset() noexcept;
 
-    int latencySamples() const noexcept { return d_ + p_; }
+    int latencySamples() const noexcept { return d_ + 2 * p_; }
 
     /** As Crossover::split, with every band delayed by latencySamples(). */
     void split (const double* const* input, int numChannels, int numSamples, double* const* const* bands) noexcept CIRRUS_NONBLOCKING;
 
+    /** For tests and tools: waits until no worker is designing for this crossover. */
+    void waitForDesign() const noexcept;
+
 private:
     using Complex = PartitionedConvolution::Complex;
+    struct Designer;
+    struct Task;
 
-    void processBlock() noexcept CIRRUS_NONBLOCKING;
-    /** Designs the low-pass at freq into its partition spectra at out. */
-    void design (double freq, Complex* out) noexcept CIRRUS_NONBLOCKING;
+    /** At the end of each input block: the previous block into out_, then the new block's work. */
+    void endBlock() noexcept CIRRUS_NONBLOCKING;
+    void beginBlock() noexcept CIRRUS_NONBLOCKING;
+    void combine() noexcept CIRRUS_NONBLOCKING;
 
     std::size_t kernelIndex (int filter) const noexcept { return (std::size_t) filter * conv_.kernelSize(); }
+    std::size_t bufferIndex (int filter, int ch) const noexcept { return (std::size_t) ((filter * numChannels_ + ch) * p_); }
 
-    double sampleRate_ = 48000.0;
+    DesignMode mode_ = DesignMode::synchronous;
     int numChannels_ = 0, numBands_ = 1;
     int d_ = 0, p_ = 0;
     PartitionedConvolution conv_;
+    std::unique_ptr<Task> task_;  // the designer, and the kernels a worker fills
 
     std::array<double, maxFilters> target_ { 150.0, 2500.0, 8000.0 }, current_ = target_, ratio_ { 1.0, 1.0, 1.0 };
     int rampSteps_ = 1, rampLeft_ = 0;
-    bool crossfade_ = false;
+    bool fading_ = false, started_ = false;  // fading_: the block under way crossfades
+    int blockFilters_ = 0;                   // filters in the block under way
+    bool pending_ = false;                   // background: current_ waits for a free worker
 
     std::vector<Complex> kernels_, nextKernels_;  // [filter][partition][bin], bins 0 ... p
     std::vector<double> history_;                 // [channel][d + p]: input ring, for the delayed top band
     int historyPos_ = 0;
-    std::vector<double> lows_;                    // [filter][channel][p]: this block's low-pass outputs
+    std::vector<double> lows_, nextLows_;         // [filter][channel][p]: the block's low-pass outputs, old and new filters
+    std::vector<double> delayed_;                 // [channel][p]: the block's input delayed by d
     std::vector<double> out_;                     // [band][channel][p]: bands being output
     int pos_ = 0;
-
-    std::vector<double> nextLow_;  // p: a filter's output with the next kernels, while crossfading
-    std::vector<double> g_, half_; // design scratch: 2d + 1 and d + 1
 };
 } // namespace cirrus::core

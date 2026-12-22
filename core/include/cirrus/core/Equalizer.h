@@ -70,10 +70,13 @@ struct EqSettings
     once. No latency.
 
     In linear phase (LinearPhaseEqualizer) each band keeps its magnitude and has no
-    phase, at a constant latency of about 100 ms; the glides step once per block of P
+    phase, at a constant latency of about 107 ms; the glides step once per block of P
     samples, crossfaded across the block, and kind and placement changes crossfade over
-    one block. A neutral EQ is then the input delayed, bit for bit. A frame with a non-finite sample is replaced by silence,
-    so it cannot stay in the filters, and is output as 0.
+    one block. A neutral EQ is then the input delayed, bit for bit. The filters are
+    designed in the callback (DesignMode::synchronous, for offline renders and tests) or
+    on the WorkerPool (DesignMode::background, for real time), where a change lands a few
+    milliseconds later. A frame with a non-finite sample is replaced by silence, so it
+    cannot stay in the filters, and is output as 0.
 */
 class Equalizer
 {
@@ -85,8 +88,9 @@ public:
 
     /** Allocates. One or two channels. Throws std::invalid_argument for a bad rate or
         channel count. The phase is fixed here: only a change of phase mode may change the
-        latency (ADR 0002). */
-    void prepare (double sampleRate, int numChannels, EqPhase phase = EqPhase::minimum);
+        latency (ADR 0002). mode says where linear phase designs its filters. */
+    void prepare (double sampleRate, int numChannels, EqPhase phase = EqPhase::minimum,
+                  DesignMode mode = DesignMode::synchronous);
 
     /** Clamps out-of-range values (see EqBand). Safe between process() calls. */
     void setSettings (const EqSettings& settings) noexcept;
@@ -101,6 +105,10 @@ public:
     static Biquad design (EqKind kind, double freqHz, double gainDb, double q, double sampleRate) noexcept;
 
     void process (float* const* channels, int numChannels, int numSamples) noexcept CIRRUS_NONBLOCKING;
+
+    /** Linear phase in background mode, for tests and tools: waits until no worker is
+        designing for this EQ. */
+    void waitForDesign() const noexcept { linear_.waitForDesign(); }
 
 private:
     struct Params

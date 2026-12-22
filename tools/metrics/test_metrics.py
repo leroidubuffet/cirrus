@@ -30,7 +30,9 @@ def measurement_dir(tmp_path, alias=-102.7, cpu=2.6, golden_diff=1.2e-7):
         {"output_dbtp": -1.2, "holds": True, "aac_256_dbtp": None, "vorbis_320_dbtp": -0.7}]})
     write(tmp_path / "bench.json", {"version": "0.1.0-dev.abc", "cpu_percent": [
         {"chain": "full", "rate": 48000, "percent": cpu}, {"chain": "limiter", "rate": 48000, "percent": 1.2}],
-        "callback_ms": {"p999": 0.05, "worst": 0.06}})
+        "callback_ms": {"p999": 0.05, "worst": 0.06},
+        "linear_callback_ms": [{"engine": "eq_linear", "rate": 48000, "mean": 0.01, "p999": 0.02, "worst": 0.021,
+                                "raw_worst": 0.05}]})
     write(tmp_path / "aliasing.json", {"rows": [
         {"module": "clip-hard", "frequency_hz": 1000, "worst_alias_db": alias, "limit_db": -100, "pass": True}]})
     write(tmp_path / "golden-deltas.jsonl",
@@ -58,6 +60,7 @@ def test_collect_reads_every_measurement(tmp_path):
     assert math.isclose(m["conformance.48000.tolerance_used"]["value"], 0.5)
     assert m["truepeak_error.48000.worst_under_read"]["limit"] == -0.48
     assert m["truepeak_gate.worst_output"]["value"] == -1.03
+    assert m["bench.callback.eq_linear.48000.worst"]["value"] == 0.021
     assert m["truepeak_gate.worst_aac_256"]["value"] == -0.5  # a missing codec reading is skipped
     assert math.isclose(m["bench.render_speed.full.48000"]["value"], 100 / 2.6)
     assert m["bench.callback.worst"]["noisy"] and not m["aliasing.clip-hard.1000"]["noisy"]

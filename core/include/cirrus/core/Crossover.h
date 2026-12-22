@@ -36,7 +36,7 @@ struct Biquad
 enum class CrossoverPhase
 {
     minimum,  ///< Linkwitz-Riley IIR: no latency, the bands sum to an allpass
-    linear    ///< LinearPhaseCrossover: the same magnitudes, latency D + P, the bands sum to a delay
+    linear    ///< LinearPhaseCrossover: the same magnitudes, latency D + 2P, the bands sum to a delay
 };
 
 /** Linkwitz-Riley crossovers: up to four bands that sum to an allpass (issue #34).
@@ -51,7 +51,8 @@ enum class CrossoverPhase
     scale, with coefficients updated every 32 samples; changing the number of
     bands clears the filters. Prepared with CrossoverPhase::linear, it runs
     LinearPhaseCrossover instead: the same band magnitudes with linear phase,
-    at a constant latency of about 100 ms.
+    at a constant latency of about 107 ms, its filters designed in the callback
+    or on the WorkerPool (DesignMode).
 */
 class Crossover
 {
@@ -61,11 +62,13 @@ public:
     static constexpr int updateInterval = 32;
     static constexpr double minSpacing = 1.2599210498948732;  ///< a third of an octave between crossovers
 
-    /** Allocates. Throws std::invalid_argument for a bad rate or channel count. */
-    void prepare (double sampleRate, int numChannels, CrossoverPhase phase = CrossoverPhase::minimum);
+    /** Allocates. Throws std::invalid_argument for a bad rate or channel count. mode says
+        where linear phase designs its filters. */
+    void prepare (double sampleRate, int numChannels, CrossoverPhase phase = CrossoverPhase::minimum,
+                  DesignMode mode = DesignMode::synchronous);
 
     CrossoverPhase phase() const noexcept { return phase_; }
-    /** 0 for minimum phase; LinearPhaseCrossover's D + P for linear phase. */
+    /** 0 for minimum phase; LinearPhaseCrossover's D + 2P for linear phase. */
     int latencySamples() const noexcept { return phase_ == CrossoverPhase::linear ? linear_.latencySamples() : 0; }
 
     /** numBands 1 to 4, using the first numBands - 1 frequencies. Frequencies are clamped to
@@ -79,6 +82,10 @@ public:
 
     /** Splits numSamples of input into numBands() bands: bands[b][ch][i], lowest band first. */
     void split (const double* const* input, int numChannels, int numSamples, double* const* const* bands) noexcept CIRRUS_NONBLOCKING;
+
+    /** Linear phase in background mode, for tests and tools: waits until no worker is
+        designing for this crossover. */
+    void waitForDesign() const noexcept { linear_.waitForDesign(); }
 
 private:
     struct ChannelState

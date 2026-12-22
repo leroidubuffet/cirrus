@@ -43,8 +43,10 @@ public:
     static constexpr int chunk = 256;
 
     /** Allocates. Throws std::invalid_argument for a bad rate or channel count. The phase sets
-        the latency: 0 for minimum phase, about 100 ms for linear (Crossover). */
-    void prepare (double sampleRate, int numChannels, CrossoverPhase phase = CrossoverPhase::minimum);
+        the latency: 0 for minimum phase, about 107 ms for linear (Crossover). mode says where
+        linear phase designs its filters. */
+    void prepare (double sampleRate, int numChannels, CrossoverPhase phase = CrossoverPhase::minimum,
+                  DesignMode mode = DesignMode::synchronous);
 
     /** Clamps out-of-range values (see Crossover::setBands and CompressorSettings). */
     void setSettings (const MultibandSettings& settings) noexcept;
@@ -58,6 +60,10 @@ public:
 
     /** The deepest reduction of a band during the last process() call, in dB (0 or less). */
     double gainReductionDb (int band) const noexcept;
+
+    /** Linear phase in background mode, for tests and tools: waits until no worker is
+        designing for the crossovers. */
+    void waitForDesign() const noexcept { crossover_.waitForDesign(); }
 
 private:
     void processChunk (float* const* channels, int nch, int offset, int numSamples) noexcept CIRRUS_NONBLOCKING;
