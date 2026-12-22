@@ -57,6 +57,8 @@ import math
 import numpy as np
 from scipy import signal
 
+from . import multiband
+
 KINDS = ("bell", "low_shelf", "high_shelf", "low_pass", "high_pass")
 PLACEMENTS = ("stereo", "left", "right", "mid", "side")
 GAIN_KINDS = ("bell", "low_shelf", "high_shelf")
@@ -202,3 +204,108 @@ def equalize(x: np.ndarray, sample_rate: float, bands: list[dict]) -> np.ndarray
             y[0], y[1] = m + s, m - s
     y[:, bad] = 0.0
     return y
+
+
+# Linear phase ---------------------------------------------------------------------------
+#
+# In linear phase each band keeps its section's magnitude, |H(e^jw)| from design(), and
+# loses its phase, so switching the phase mode changes only the phase. Per frequency, a
+# band is a real 2 x 2 matrix on (left, right):
+#
+#     stereo  [[H, 0], [0, H]]      left  [[H, 0], [0, 1]]      right  [[1, 0], [0, H]]
+#     mid     [[(H + 1) / 2, (H - 1) / 2], [(H - 1) / 2, (H + 1) / 2]]
+#     side    [[(1 + H) / 2, (1 - H) / 2], [(1 - H) / 2, (1 + H) / 2]]
+#
+# and the EQ is their product in band order, A = B_n ... B_1. Each entry of A becomes a
+# zero-phase FIR of 2D + 1 taps: A sampled at 2D + 1 bins from DC to Nyquist, an inverse
+# FFT of 4D points, cut to the taps around the centre. Cutting without a window is the
+# least-squares best FIR of that length; a window only widened the error (docs/eq.md).
+# With one channel, A is the scalar product of H over the stereo, left and mid bands.
+#
+# An entry that no band touches is exactly 1 on the diagonal or 0 off it; those are not
+# filtered but copied or skipped, so a neutral EQ is the input delayed, bit for bit. The
+# FIRs run as partitioned FFT convolutions in blocks of P, like the linear-phase
+# crossovers, and the latency is D + P (multiband.linear_layout), whatever the settings.
+
+
+def magnitude(coeffs, w: np.ndarray) -> np.ndarray:
+    """|H(e^jw)| of a section, in the phi = sin^2(w / 2) form used by design(). In the cos w
+    form the high-pass's double zero at DC came out of cancellation, and the square root
+    made its rounding (1e-16) into errors of 1e-8 near DC; here B0 = (b0 + b1 + b2)^2 is
+    exactly 0 for it."""
+    b0, b1, b2, a1, a2 = coeffs
+    phi = np.sin(w / 2.0) ** 2
+    num = (b0 + b1 + b2) ** 2 * (1.0 - phi) + (b0 - b1 + b2) ** 2 * phi - 16.0 * b0 * b2 * phi * (1.0 - phi)
+    den = (1.0 + a1 + a2) ** 2 * (1.0 - phi) + (1.0 - a1 + a2) ** 2 * phi - 16.0 * a2 * phi * (1.0 - phi)
+    return np.sqrt(np.maximum(num / den, 0.0))  # rounding can take a zero just below 0
+
+
+def linear_response(bands: list[dict], sample_rate: float, w: np.ndarray, channels: int):
+    """A as entries [[a11, a12], [a21, a22]] (None for an exact 1 or 0), or [[a11]] for mono."""
+    n = 2 if channels > 1 else 1
+    a = [[None] * n for _ in range(n)]  # None: untouched (identity on the diagonal, 0 off it)
+
+    def entry(i, j):
+        return a[i][j] if a[i][j] is not None else np.full(len(w), 1.0 if i == j else 0.0)
+
+    for band in bands:
+        if neutral(band):
+            continue
+        h = magnitude(design(band["kind"], band["freq"], band.get("gain_db", 0.0), band["q"], sample_rate), w)
+        place = band.get("placement", "stereo")
+        if n == 1:
+            if place in ("stereo", "left", "mid"):
+                a[0][0] = h * entry(0, 0)
+            continue
+        if place in ("stereo", "left", "right"):
+            gains = {"stereo": (h, h), "left": (h, None), "right": (None, h)}[place]
+            for i, g in enumerate(gains):
+                if g is not None:
+                    for j in range(2):
+                        if a[i][j] is not None or i == j:
+                            a[i][j] = g * entry(i, j)
+            continue
+        p, q = ((h + 1.0) / 2.0, (h - 1.0) / 2.0) if place == "mid" else ((1.0 + h) / 2.0, (1.0 - h) / 2.0)
+        e = [[entry(i, j) for j in range(2)] for i in range(2)]
+        a = [[p * e[0][j] + q * e[1][j] for j in range(2)], [q * e[0][j] + p * e[1][j] for j in range(2)]]
+    return a
+
+
+def linear_kernels(bands: list[dict], sample_rate: float, channels: int):
+    """The FIRs, 2D + 1 taps centred on tap D, per entry of A (None: copy or skip)."""
+    d, _ = multiband.linear_layout(sample_rate)
+    w = np.linspace(0.0, math.pi, 2 * d + 1)
+    a = linear_response(bands, sample_rate, w, channels)
+
+    def fir(spectrum):
+        if spectrum is None:
+            return None
+        h = np.fft.irfft(spectrum, 4 * d)
+        return np.concatenate([h[-d:], h[:d + 1]])
+
+    return [[fir(e) for e in row] for row in a]
+
+
+def equalize_linear(x: np.ndarray, sample_rate: float, bands: list[dict]) -> np.ndarray:
+    """As equalize, in linear phase: the output is delayed by D + P."""
+    d, p = multiband.linear_layout(sample_rate)
+    latency = d + p
+    x = np.array(x, dtype=np.float64)
+    channels, frames = x.shape
+    bad = ~np.all(np.isfinite(x), axis=0)
+    x[:, bad] = 0.0
+    kernels = linear_kernels(bands, sample_rate, channels)
+    n = len(kernels)
+    y = np.zeros_like(x)
+    for i in range(min(n, channels)):
+        for j in range(n):
+            k = kernels[i][j]
+            if k is None:
+                if i == j:  # the input delayed by d, the FIR's centre
+                    y[i, d:] += x[j, :frames - d]
+                continue
+            y[i] += signal.fftconvolve(x[j], k)[:frames]
+    out = np.zeros_like(y)
+    out[:, p:] = y[:, :frames - p]
+    out[:, np.concatenate([np.zeros(latency, dtype=bool), bad[:frames - latency]])] = 0.0
+    return out

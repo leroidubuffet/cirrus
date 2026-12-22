@@ -9,6 +9,8 @@ add_library(cirrus_core STATIC
     src/Equalizer.cpp
     src/Limiter.cpp
     src/LinearPhaseCrossover.cpp
+    src/LinearPhaseEqualizer.cpp
+    src/PartitionedConvolution.cpp
     src/MultibandCompressor.cpp
     src/LoudnessMeter.cpp
     src/OversampledBlock.cpp
@@ -27,6 +29,8 @@ add_library(cirrus_core STATIC
     include/cirrus/core/Equalizer.h
     include/cirrus/core/Limiter.h
     include/cirrus/core/LinearPhaseCrossover.h
+    include/cirrus/core/LinearPhaseEqualizer.h
+    include/cirrus/core/PartitionedConvolution.h
     include/cirrus/core/MultibandCompressor.h
     include/cirrus/core/LoudnessMeter.h
     include/cirrus/core/OversampledBlock.h

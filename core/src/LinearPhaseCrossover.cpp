@@ -18,21 +18,14 @@ void LinearPhaseCrossover::prepare (double sampleRate, int numChannels)
     sampleRate_ = sampleRate;
     numChannels_ = numChannels;
     std::tie (d_, p_) = layout (sampleRate);
-    n_ = 2 * p_;
-    k_ = (2 * d_ + 1 + p_ - 1) / p_;
-    bins_ = p_ + 1;
-    fft_.prepare (n_);
+    conv_.prepare (p_, 2 * d_ + 1, numChannels);
 
     const auto nch = (std::size_t) numChannels;
-    kernels_.assign ((std::size_t) (maxFilters * k_ * bins_), {});
+    kernels_.assign ((std::size_t) maxFilters * conv_.kernelSize(), {});
     nextKernels_.assign (kernels_.size(), {});
-    fdl_.assign (nch * (std::size_t) (k_ * bins_), {});
-    window_.assign (nch * (std::size_t) n_, 0.0);
     history_.assign (nch * (std::size_t) (d_ + p_), 0.0);
     lows_.assign ((std::size_t) maxFilters * nch * (std::size_t) p_, 0.0);
     out_.assign ((std::size_t) (maxFilters + 1) * nch * (std::size_t) p_, 0.0);
-    work_.assign ((std::size_t) n_, {});
-    accumulate_.assign ((std::size_t) bins_, {});
     nextLow_.assign ((std::size_t) p_, 0.0);
     g_.assign ((std::size_t) (2 * d_ + 1), 0.0);
     half_.assign ((std::size_t) (d_ + 1), 0.0);
@@ -63,17 +56,16 @@ void LinearPhaseCrossover::setBands (int numBands, const std::array<double, maxF
 
 void LinearPhaseCrossover::reset() noexcept
 {
-    std::fill (fdl_.begin(), fdl_.end(), Complex {});
-    std::fill (window_.begin(), window_.end(), 0.0);
+    conv_.reset();
     std::fill (history_.begin(), history_.end(), 0.0);
     std::fill (out_.begin(), out_.end(), 0.0);
-    pos_ = fdlPos_ = historyPos_ = 0;
+    pos_ = historyPos_ = 0;
     current_ = target_;
     rampLeft_ = 0;
     crossfade_ = false;
-    if (n_ > 0)
+    if (p_ > 0)
         for (int f = 0; f < maxFilters; ++f)
-            design (current_[(std::size_t) f], kernels_.data() + kernelIndex (f, 0));
+            design (current_[(std::size_t) f], kernels_.data() + kernelIndex (f));
 }
 
 void LinearPhaseCrossover::design (double freq, Complex* out) noexcept
@@ -95,41 +87,9 @@ void LinearPhaseCrossover::design (double freq, Complex* out) noexcept
     double sum = half_[0];
     for (int m = 1; m <= d_; ++m)
         sum += 2.0 * half_[(std::size_t) m];
-
-    for (int k = 0; k < k_; ++k)
-    {
-        for (int i = 0; i < n_; ++i)
-        {
-            const int t = k * p_ + i;
-            work_[(std::size_t) i] = i < p_ && t < len ? half_[(std::size_t) std::abs (t - d_)] / sum : 0.0;
-        }
-        fft_.forward (work_.data());
-        std::copy (work_.begin(), work_.begin() + bins_, out + (std::size_t) (k * bins_));
-    }
-}
-
-void LinearPhaseCrossover::convolve (const Complex* kernel, int channel, double* out) noexcept
-{
-    std::fill (accumulate_.begin(), accumulate_.end(), Complex {});
-    for (int k = 0; k < k_; ++k)
-    {
-        const Complex* h = kernel + (std::size_t) (k * bins_);
-        const Complex* x = fdl_.data() + fdlIndex (channel, (fdlPos_ - k + k_) % k_);
-        for (int b = 0; b < bins_; ++b)
-        {
-            const double hr = h[b].real(), hi = h[b].imag(), xr = x[b].real(), xi = x[b].imag();
-            accumulate_[(std::size_t) b] += Complex { hr * xr - hi * xi, hr * xi + hi * xr };
-        }
-    }
-    // The input is real, so the spectrum is conjugate symmetric.
-    for (int b = 0; b < bins_; ++b)
-        work_[(std::size_t) b] = accumulate_[(std::size_t) b];
-    for (int b = 1; b < p_; ++b)
-        work_[(std::size_t) (n_ - b)] = std::conj (accumulate_[(std::size_t) b]);
-    fft_.inverse (work_.data());
-    const double scale = 1.0 / n_;
-    for (int i = 0; i < p_; ++i)
-        out[i] = work_[(std::size_t) (p_ + i)].real() * scale;
+    for (int t = 0; t < len; ++t)  // g_ is free again: it takes the taps
+        g_[(std::size_t) t] = half_[(std::size_t) std::abs (t - d_)] / sum;
+    conv_.transformKernel (g_.data(), len, out);
 }
 
 void LinearPhaseCrossover::processBlock() noexcept
@@ -141,34 +101,29 @@ void LinearPhaseCrossover::processBlock() noexcept
         for (std::size_t f = 0; f < current_.size(); ++f)
             current_[f] = rampLeft_ == 0 ? target_[f] : current_[f] * ratio_[f];
         for (int f = 0; f < filters; ++f)
-            design (current_[(std::size_t) f], nextKernels_.data() + kernelIndex (f, 0));
+            design (current_[(std::size_t) f], nextKernels_.data() + kernelIndex (f));
         crossfade_ = true;
     }
 
     const int ring = d_ + p_;
-    fdlPos_ = (fdlPos_ + 1) % k_;
     for (int ch = 0; ch < numChannels_; ++ch)
     {
-        double* win = window_.data() + (std::size_t) (ch * n_);
-        for (int i = 0; i < n_; ++i)
-            work_[(std::size_t) i] = win[i];
-        fft_.forward (work_.data());
-        std::copy (work_.begin(), work_.begin() + bins_, fdl_.begin() + (std::ptrdiff_t) fdlIndex (ch, fdlPos_));
+        const double* in = conv_.input (ch);
         double* hist = history_.data() + (std::size_t) (ch * ring);
         for (int i = 0; i < p_; ++i)
-            hist[(historyPos_ + i) % ring] = win[p_ + i];
-        std::copy (win + p_, win + n_, win);  // the current block becomes the previous one
+            hist[(historyPos_ + i) % ring] = in[i];
     }
+    conv_.advance();
 
     for (int f = 0; f < filters; ++f)
         for (int ch = 0; ch < numChannels_; ++ch)
         {
             double* low = lows_.data() + (std::size_t) ((f * numChannels_ + ch) * p_);
-            convolve (kernels_.data() + kernelIndex (f, 0), ch, low);
+            conv_.convolve (kernels_.data() + kernelIndex (f), ch, low);
             if (crossfade_)
             {
                 double* next = nextLow_.data();
-                convolve (nextKernels_.data() + kernelIndex (f, 0), ch, next);
+                conv_.convolve (nextKernels_.data() + kernelIndex (f), ch, next);
                 for (int i = 0; i < p_; ++i)
                 {
                     const double w = (i + 1.0) / p_;
@@ -209,7 +164,7 @@ void LinearPhaseCrossover::split (const double* const* input, int numChannels, i
     {
         for (int ch = 0; ch < nch; ++ch)
         {
-            window_[(std::size_t) (ch * n_ + p_ + pos_)] = input[ch][i];
+            conv_.input (ch)[pos_] = input[ch][i];
             for (int b = 0; b < numBands_; ++b)
                 bands[b][ch][i] = out_[(std::size_t) ((b * numChannels_ + ch) * p_ + pos_)];
         }

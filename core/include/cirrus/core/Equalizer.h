@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cirrus/core/Crossover.h"
+#include "cirrus/core/LinearPhaseEqualizer.h"
 #include "cirrus/core/Realtime.h"
 
 #include <array>
@@ -26,6 +27,14 @@ enum class EqPlacement
     right,
     mid,
     side
+};
+
+/** Minimum phase: the matched sections as they are, no latency. Linear phase: each band's
+    magnitude with no phase, at a constant latency (LinearPhaseEqualizer). */
+enum class EqPhase
+{
+    minimum,
+    linear
 };
 
 struct EqBand
@@ -58,7 +67,12 @@ struct EqSettings
     scale), with the filters redesigned every 32 samples; enabling or
     disabling a bell or shelf glides its gain from or to 0 dB. Changing a
     band's kind or placement, or switching a pass filter, takes effect at
-    once. No latency. A frame with a non-finite sample is replaced by silence,
+    once. No latency.
+
+    In linear phase (LinearPhaseEqualizer) each band keeps its magnitude and has no
+    phase, at a constant latency of about 100 ms; the glides step once per block of P
+    samples, crossfaded across the block, and kind and placement changes crossfade over
+    one block. A neutral EQ is then the input delayed, bit for bit. A frame with a non-finite sample is replaced by silence,
     so it cannot stay in the filters, and is output as 0.
 */
 class Equalizer
@@ -69,8 +83,10 @@ public:
     static constexpr int updateInterval = 32;
     static constexpr int chunk = 256;
 
-    /** Allocates. Throws std::invalid_argument for a bad rate or channel count. */
-    void prepare (double sampleRate, int numChannels);
+    /** Allocates. One or two channels. Throws std::invalid_argument for a bad rate or
+        channel count. The phase is fixed here: only a change of phase mode may change the
+        latency (ADR 0002). */
+    void prepare (double sampleRate, int numChannels, EqPhase phase = EqPhase::minimum);
 
     /** Clamps out-of-range values (see EqBand). Safe between process() calls. */
     void setSettings (const EqSettings& settings) noexcept;
@@ -78,7 +94,8 @@ public:
 
     void reset() noexcept;
 
-    int latencySamples() const noexcept { return 0; }
+    int latencySamples() const noexcept { return phase_ == EqPhase::linear ? linear_.latencySamples() : 0; }
+    EqPhase phase() const noexcept { return phase_; }
 
     /** The section for a band, as eq.design: matched for bells and pass filters, cookbook for shelves. */
     static Biquad design (EqKind kind, double freqHz, double gainDb, double q, double sampleRate) noexcept;
@@ -102,6 +119,10 @@ private:
 
     static bool hasGain (EqKind kind) noexcept { return kind == EqKind::bell || kind == EqKind::lowShelf || kind == EqKind::highShelf; }
     Params targetFor (const EqBand& band) const noexcept;
+    /** Moves every gliding band one step; returns whether any band changed. */
+    bool stepGlides (bool designSections) noexcept CIRRUS_NONBLOCKING;
+    LinearPhaseEqualizer::Bands linearBands() const noexcept;
+    void processLinear (float* const* channels, int nch, int numSamples) noexcept CIRRUS_NONBLOCKING;
     void runBand (BandState& b, const EqBand& band, int nch, int offset, int n) noexcept CIRRUS_NONBLOCKING;
 
     double sampleRate_ = 48000.0;
@@ -112,5 +133,12 @@ private:
     std::vector<double> work_;          // [ch][chunk]
     std::vector<double> mid_, side_;    // chunk each
     std::array<unsigned char, chunk> bad_ {};
+
+    EqPhase phase_ = EqPhase::minimum;
+    LinearPhaseEqualizer linear_;
+    bool dirty_ = false;                 // linear: the bands changed outside a glide
+    int linearPos_ = 0;
+    std::vector<unsigned char> badRing_; // linear: non-finite frames, delayed by the latency
+    int badPos_ = 0;
 };
 } // namespace cirrus::core

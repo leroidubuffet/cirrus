@@ -92,6 +92,27 @@
       "frames": 96000,
       "sample_rate": 96000
     },
+    "eq/linear_eight_48000": {
+      "channels": 2,
+      "description": "Linear phase, delayed by D + P: eight bands, high-pass 30 Hz, low shelf +2 dB mid, bell -3 dB 400 Hz, bell +2.5 dB 3 kHz side, high shelf +3 dB 10 kHz, bell -4 dB 16 kHz left, low-pass 19 kHz right, a neutral bell: 1 s of the stereo program from 1 s",
+      "file": "eq/linear_eight_48000.f32",
+      "frames": 48000,
+      "sample_rate": 48000
+    },
+    "eq/linear_eight_96000": {
+      "channels": 2,
+      "description": "Linear phase, delayed by D + P: eight bands, high-pass 30 Hz, low shelf +2 dB mid, bell -3 dB 400 Hz, bell +2.5 dB 3 kHz side, high shelf +3 dB 10 kHz, bell -4 dB 16 kHz left, low-pass 19 kHz right, a neutral bell: 1 s of the stereo program from 1 s",
+      "file": "eq/linear_eight_96000.f32",
+      "frames": 96000,
+      "sample_rate": 96000
+    },
+    "eq/linear_mono_44100": {
+      "channels": 1,
+      "description": "Linear phase, mono (the left channel): eight bands, high-pass 30 Hz, low shelf +2 dB mid, bell -3 dB 400 Hz, bell +2.5 dB 3 kHz side, high shelf +3 dB 10 kHz, bell -4 dB 16 kHz left, low-pass 19 kHz right, a neutral bell: 1 s of the stereo program from 1 s",
+      "file": "eq/linear_mono_44100.f32",
+      "frames": 44100,
+      "sample_rate": 44100
+    },
     "limiter/default_48000": {
       "channels": 2,
       "description": "Ceiling -1 dB, lookahead 5 ms, release 40 ms, adaptive 1: 1 s of the stereo program times 4 from 1.5 s",

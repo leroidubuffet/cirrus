@@ -2,7 +2,7 @@
 
 `core::Equalizer` (issue #32) is the corrective EQ: up to eight bands, each placed on both channels, one of them, the mid or the side. The Python reference is `reference/cirrus_ref/eq.py`. The C++ class matches its golden outputs at 44.1, 48 and 96 kHz to within 6e-8, against a tolerance of 1e-6.
 
-This pull request brings the zero-latency EQ. Linear phase, with partitioned FIR filters and crossfaded redesign, follows in the next one.
+It runs in minimum phase, with no latency, or in linear phase, at a constant latency of about 100 ms. The phase is chosen when the EQ is prepared, since only a change of phase mode may change the latency (ADR 0002). It takes mono or stereo.
 
 ## Settings
 
@@ -57,12 +57,45 @@ Frequency, gain and Q glide over 20 ms, frequency and Q on a log scale, with the
 
 A band that is off, or a bell or shelf at 0 dB, is skipped, so a neutral EQ returns its input bit for bit. A bell glided to 0 dB drops out exactly once the glide ends.
 
+## Linear phase
+
+In linear phase each band keeps the magnitude of its section and has no phase. Switching the mode therefore changes only the phase: a tone's level through left, right and stereo bands is the same in both modes to within 0.03 dB, and so is the level of the mid and side through mid and side bands. The two modes do differ in left and right when a chain mixes M/S bands with phase shift: in minimum phase, a mid band's phase shift changes how mid and side recombine into left and right, and in linear phase it has none.
+
+**How.** Per frequency, a band is a real 2 by 2 matrix on (left, right): H on both channels for stereo, on one for left or right, and for the mid
+
+    [[(H + 1) / 2, (H − 1) / 2], [(H − 1) / 2, (H + 1) / 2]]
+
+(the side has 1 − H off the diagonal). The EQ is their product in band order. Each entry of the product becomes a zero-phase FIR of 2D + 1 taps: the entry sampled at 2D + 1 points from DC to Nyquist, an inverse FFT of 4D points, and the taps around the centre. An entry that no band touches is exactly 1 on the diagonal or 0 off it, and is copied or skipped instead of filtered. So a neutral EQ is the input delayed, bit for bit, and a left band leaves the right channel exact. With no M/S bands only the two diagonal FIRs run.
+
+The magnitudes come from the φ = sin²(w/2) form of the design, |N|² = (b0 + b1 + b2)² (1 − φ) + (b0 − b1 + b2)² φ − 16 b0 b2 φ (1 − φ). The more usual form in cos w and cos 2w gave a high-pass's zero at DC from cancellation, and the square root turned its 1e-16 rounding into errors of 1e-8 near DC, which added up to a visible offset in the FIR's tails.
+
+**Window.** None: cutting the FIR to its taps is the least-squares best FIR of that length, and every window tried (Hann, Blackman, Kaiser, Tukey) only made the worst error larger.
+
+**Length.** D and P are those of the linear-phase crossovers: 4096 and 512 samples at 44.1 and 48 kHz, doubled at 88.2 and 96 kHz and doubled again above. The latency is D + P: 4608 samples at 48 kHz, 96 ms. The FIR's resolution is about fs / 2D, 6 Hz, so a band narrower than that at low frequencies is smeared. Against the minimum-phase magnitude, from 20 Hz to 20 kHz at 48 kHz:
+
+| Band | Worst error |
+|---|---|
+| High-pass 20 Hz, Q 0.71 | 0.00 dB |
+| High-pass 30 Hz, Q 2 | 0.08 dB |
+| Low shelf 30 Hz, +6 dB | 0.00 dB |
+| Bell 50 Hz, +6 dB, Q 4 | 0.28 dB |
+| Bell 100 Hz, −6 dB, Q 8 | 0.19 dB |
+| Bell 40 Hz, −12 dB, Q 18 | 7.53 dB |
+| Bell 1 kHz, +6 dB, Q 1 | 0.00 dB |
+| Low-pass 19 kHz, Q 0.71 | 0.00 dB |
+
+The 40 Hz cut is 2.2 Hz wide and the FIR cannot resolve it: its notch comes out shallower. Minimum phase is exact there.
+
+**Running.** The FIRs run as uniformly partitioned FFT convolutions (overlap-save) in blocks of P, on the same `PartitionedConvolution` as the crossovers. Changes glide as in minimum phase, with one step per block: the FIRs are designed again and the output crossfades across the block from the old to the new. Kind and placement changes, and switching a pass filter, crossfade over one block. Sending the same settings again changes nothing.
+
+**Cost, and what is still to do.** The 20 s stereo programme renders through `eq-linear` in 0.13 s, against 0.05 s in minimum phase. The work comes once per block of P samples: about 0.2 ms, all in the host callback that completes the block. A block with a redesign costs much more, 4 to 4.5 ms at 48 to 192 kHz with all four matrix entries in use, because the FIRs are designed in that callback. That misses the callback budget (docs/performance.md) at small buffers, and the linear-phase crossovers have the same pattern. ADR 0003 already says how it should work: FIR design on the worker pool, and the convolution spread across callbacks. Issue #92 tracks that, and linear phase reaches the plugin only after it.
+
 ## Other details
 
-- No latency.
+- No latency in minimum phase; D + P in linear phase.
 - The bands run in double precision; the output is rounded to float once.
 - A frame with a non-finite sample (NaN or infinity) is replaced by silence, so it cannot stay in the filters, and is output as 0.
-- The output does not depend on the host's block size: renders with 37 and 512 sample blocks are identical.
+- The output does not depend on the host's block size, in either mode: renders with 37 and 512 sample blocks are identical.
 - Cost: the 20 s stereo test programme at 48 kHz renders through the `eq` curve below in 0.05 s on an Apple M2, about 400 times real time.
 
 ## Trying it
@@ -71,4 +104,4 @@ A band that is off, or a bell or shelf at 0 dB, is skipped, so a neutral EQ retu
 cirrus-cli render eq in.wav out.wav
 ```
 
-This runs a gentle mastering curve: high-pass at 25 Hz, low shelf +1 dB at 100 Hz on the mid, bell −1.5 dB at 300 Hz, bell +1 dB at 4 kHz on the side, high shelf +2 dB at 12 kHz.
+This runs a gentle mastering curve: high-pass at 25 Hz, low shelf +1 dB at 100 Hz on the mid, bell −1.5 dB at 300 Hz, bell +1 dB at 4 kHz on the side, high shelf +2 dB at 12 kHz. `cirrus-cli render eq-linear` runs the same curve in linear phase.

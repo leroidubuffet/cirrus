@@ -73,7 +73,7 @@ The figures match the wideband compressor's, since each band's compressor uses t
 - The bands are kept in double precision until they are summed.
 - `gainReductionDb (band)` reports each band's deepest reduction in the last block, for meters.
 - Long silence can leave the filters holding subnormal numbers, which are slow on some processors. The plugin processes with denormals flushed to zero; other hosts of the core should do the same.
-- Cost: the 20 s stereo test programme at 48 kHz renders with three bands on an Apple M2 in 0.09 s with minimum-phase crossovers (about 220 times real time) and 0.22 s with linear-phase ones (about 90 times).
+- Cost: the 20 s stereo test programme at 48 kHz renders with three bands on an Apple M2 in 0.09 s with minimum-phase crossovers (about 220 times real time) and 0.22 s with linear-phase ones (about 90 times). The linear-phase work comes once per block of P samples, all in the host callback that completes it, and a crossover change designs the FIRs in that callback too: that misses the callback budget at small buffers, and issue #92 moves it onto the worker pool and spreads it across callbacks (ADR 0003) before linear phase reaches the plugin.
 
 ## Trying it
 

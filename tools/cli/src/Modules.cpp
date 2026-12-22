@@ -79,6 +79,7 @@ std::map<std::string, Module> makeModules()
     curve.bands[3] = { true, core::EqKind::bell, 4000.0, 1.0, 0.8, core::EqPlacement::side };
     curve.bands[4] = { true, core::EqKind::highShelf, 12000.0, 2.0, 0.7, core::EqPlacement::stereo };
     auto equalizer = std::make_shared<core::Equalizer>();
+    auto linearEqualizer = std::make_shared<core::Equalizer>();
     auto multiband = std::make_shared<core::MultibandCompressor>();
     auto multibandLinear = std::make_shared<core::MultibandCompressor>();
     auto limiter = std::make_shared<core::Limiter>();
@@ -115,6 +116,15 @@ std::map<std::string, Module> makeModules()
                              return equalizer->latencySamples();
                          },
                          [equalizer] (float* const* ch, int c, int s) { equalizer->process (ch, c, s); } } },
+        { "eq-linear", Module { "The eq curve in linear phase: each band's magnitude, no phase, about 100 ms latency",
+                                [linearEqualizer, curve] (const Audio& a, int)
+                                {
+                                    linearEqualizer->prepare (a.sampleRate, a.numChannels(), core::EqPhase::linear);
+                                    linearEqualizer->setSettings (curve);
+                                    linearEqualizer->reset();
+                                    return linearEqualizer->latencySamples();
+                                },
+                                [linearEqualizer] (float* const* ch, int c, int s) { linearEqualizer->process (ch, c, s); } } },
         { "multiband", Module { "Multiband compressor with its defaults: LR4 crossovers at 150 and 2500 Hz, three bands "
                                 "with the wideband defaults (20 ms RMS in the low band)",
                                 [multiband] (const Audio& a, int)

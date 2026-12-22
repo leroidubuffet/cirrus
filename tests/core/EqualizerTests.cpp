@@ -12,12 +12,15 @@
 #include <complex>
 #include <limits>
 #include <numbers>
+#include <string>
+#include <utility>
 #include <vector>
 
 using cirrus::core::Biquad;
 using cirrus::core::EqBand;
 using cirrus::core::Equalizer;
 using cirrus::core::EqKind;
+using cirrus::core::EqPhase;
 using cirrus::core::EqPlacement;
 using cirrus::core::EqSettings;
 
@@ -60,7 +63,7 @@ double magnitudeDb (const Biquad& s, double freq, double rate)
 }
 } // namespace
 
-TEST_CASE ("Equalizer matches the Python reference", "[eq][golden]")
+EqSettings goldenBands()
 {
     // golden.EQ_BANDS
     EqSettings s;
@@ -72,6 +75,12 @@ TEST_CASE ("Equalizer matches the Python reference", "[eq][golden]")
                 band (EqKind::bell, 16000.0, -4.0, 2.0, EqPlacement::left),
                 band (EqKind::lowPass, 19000.0, 0.0, 0.7071, EqPlacement::right),
                 band (EqKind::bell, 1000.0, 0.0, 1.0) };
+    return s;
+}
+
+TEST_CASE ("Equalizer matches the Python reference", "[eq][golden]")
+{
+    const auto s = goldenBands();
     for (int rate : { 44100, 48000, 96000 })
     {
         const std::string name = "eq/eight_" + std::to_string (rate);
@@ -236,4 +245,196 @@ TEST_CASE ("Equalizer clamps settings and rejects bad arguments", "[eq]")
     CHECK (eq.latencySamples() == 0);
     CHECK_THROWS_AS (eq.prepare (0.0, 2), std::invalid_argument);
     CHECK_THROWS_AS (eq.prepare (48000.0, 0), std::invalid_argument);
+    CHECK_THROWS_AS (eq.prepare (48000.0, 3), std::invalid_argument);
+}
+
+// Linear phase ------------------------------------------------------------------------------
+
+namespace
+{
+int linearLatency (double rate)
+{
+    return rate <= 50000.0 ? 4608 : rate <= 100000.0 ? 9216 : 18432;
+}
+} // namespace
+
+TEST_CASE ("Equalizer in linear phase matches the Python reference", "[eq][golden]")
+{
+    const auto s = goldenBands();
+    for (auto [rate, channels] : { std::pair { 48000, 2 }, std::pair { 96000, 2 }, std::pair { 44100, 1 } })
+    {
+        const std::string name = channels == 1 ? "eq/linear_mono_" + std::to_string (rate)
+                                               : "eq/linear_eight_" + std::to_string (rate);
+        INFO (name);
+        Equalizer eq;
+        eq.prepare (rate, channels, EqPhase::linear);
+        eq.setSettings (s);
+        eq.reset();
+        auto x = programFrom (rate, 1, 1);
+        x.resize ((std::size_t) channels);
+        run (eq, x, 441);
+        const auto expected = cirrus::test::loadGolden (name, channels);
+        CHECK (cirrus::test::goldenDelta (name, cirrus::test::maxAbsDifference (x, expected.channels), 1e-6) < 1e-6);
+    }
+}
+
+TEST_CASE ("Equalizer latency depends only on the phase mode", "[eq]")
+{
+    for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+    {
+        Equalizer eq;
+        eq.prepare (rate, 2);
+        CHECK (eq.latencySamples() == 0);
+        eq.prepare (rate, 2, EqPhase::linear);
+        CHECK (eq.latencySamples() == linearLatency (rate));
+        eq.setSettings (goldenBands());
+        CHECK (eq.latencySamples() == linearLatency (rate));
+    }
+}
+
+TEST_CASE ("Equalizer in linear phase is neutral bit for bit after its latency", "[eq]")
+{
+    // Off bands, 0 dB bands, and a redesign that leaves the EQ neutral (a kind change on an
+    // off band) must all give the input delayed, exactly.
+    EqSettings s;
+    s.bands[0] = band (EqKind::bell, 1000.0, 0.0, 1.0, EqPlacement::mid);
+    s.bands[1] = band (EqKind::highPass, 30.0, 0.0, 0.7);
+    s.bands[1].enabled = false;
+    for (int channels : { 1, 2 })
+    {
+        Equalizer eq;
+        eq.prepare (48000.0, channels, EqPhase::linear);
+        eq.setSettings (s);
+        eq.reset();
+        auto x = programFrom (48000, 0, 1);
+        x.resize ((std::size_t) channels);
+        const auto in = x;
+        std::vector<float*> ptrs ((std::size_t) channels);
+        auto changed = s;
+        for (int start = 0; start < 48000; start += 500)
+        {
+            changed.bands[1].kind = (start / 500) % 2 == 0 ? EqKind::lowPass : EqKind::highPass;
+            eq.setSettings (changed);
+            for (int ch = 0; ch < channels; ++ch)
+                ptrs[(std::size_t) ch] = x[(std::size_t) ch].data() + start;
+            eq.process (ptrs.data(), channels, std::min (500, 48000 - start));
+        }
+        const int latency = eq.latencySamples();
+        for (int ch = 0; ch < channels; ++ch)
+        {
+            for (int i = 0; i < latency; ++i)
+                REQUIRE (x[(std::size_t) ch][(std::size_t) i] == 0.0f);
+            for (int i = latency; i < 48000; ++i)
+                REQUIRE (x[(std::size_t) ch][(std::size_t) i] == in[(std::size_t) ch][(std::size_t) (i - latency)]);
+        }
+    }
+}
+
+TEST_CASE ("Equalizer in linear phase: a left band leaves the right channel exact", "[eq]")
+{
+    Equalizer eq;
+    eq.prepare (48000.0, 2, EqPhase::linear);
+    EqSettings s;
+    s.bands[0] = band (EqKind::bell, 2000.0, 6.0, 1.0, EqPlacement::left);
+    eq.setSettings (s);
+    eq.reset();
+    auto x = programFrom (48000, 0, 1);
+    const auto in = x;
+    run (eq, x, 512);
+    const int latency = eq.latencySamples();
+    double changed = 0.0;
+    for (int i = latency; i < 48000; ++i)
+    {
+        REQUIRE (x[1][(std::size_t) i] == in[1][(std::size_t) (i - latency)]);
+        changed = std::max (changed, std::abs ((double) x[0][(std::size_t) i] - in[0][(std::size_t) (i - latency)]));
+    }
+    CHECK (changed > 0.01);
+}
+
+TEST_CASE ("Equalizer in linear phase does not depend on the block size", "[eq]")
+{
+    Planar outs[2];
+    int k = 0;
+    for (int block : { 37, 512 })
+    {
+        Equalizer eq;
+        eq.prepare (48000.0, 2, EqPhase::linear);
+        eq.setSettings (goldenBands());
+        eq.reset();
+        auto x = programFrom (48000, 0, 1);
+        run (eq, x, block);
+        outs[k++] = x;
+    }
+    CHECK (outs[0] == outs[1]);
+}
+
+TEST_CASE ("Equalizer in linear phase glides, and sending the same settings again changes nothing", "[eq]")
+{
+    // Every 10 ms swing a bell between +12 and -12 dB on a tone, then switch it off. Once
+    // sent, the settings are sent again every 64 samples to a second EQ: the outputs must match.
+    Equalizer once, repeated;
+    EqSettings s;
+    s.bands[0] = band (EqKind::bell, 1000.0, 0.0, 1.0, EqPlacement::mid);
+    for (auto* eq : { &once, &repeated })
+    {
+        eq->prepare (48000.0, 2, EqPhase::linear);
+        eq->setSettings (s);
+        eq->reset();
+    }
+    Planar a (2, std::vector<float> (48000));
+    for (int i = 0; i < 48000; ++i)
+        a[0][(std::size_t) i] = a[1][(std::size_t) i] = (float) (0.25 * std::sin (2.0 * std::numbers::pi * 1000.0 * i / 48000.0));
+    const auto in = a;
+    auto b = a;
+    std::vector<float*> pa (2), pb (2);
+    for (int start = 0; start < 48000; start += 64)
+    {
+        if (start % 480 == 0)
+        {
+            s.bands[0].gainDb = (start / 480) % 2 == 0 ? 12.0 : -12.0;
+            s.bands[0].enabled = start < 38400;
+            once.setSettings (s);
+        }
+        repeated.setSettings (s);
+        for (int ch = 0; ch < 2; ++ch)
+        {
+            pa[(std::size_t) ch] = a[(std::size_t) ch].data() + start;
+            pb[(std::size_t) ch] = b[(std::size_t) ch].data() + start;
+        }
+        const int n = std::min (64, 48000 - start);
+        once.process (pa.data(), 2, n);
+        repeated.process (pb.data(), 2, n);
+    }
+    CHECK (a == b);
+    double maxStep = 0.0;
+    for (std::size_t i = 1; i < 48000; ++i)
+        maxStep = std::max (maxStep, std::abs ((double) a[0][i] - a[0][i - 1]));
+    CHECK (maxStep < 0.16);  // the tone at +12 dB steps by up to 0.13 per sample
+    // Switched off at 0.8 s: after the latency and the glide, the input delayed, exactly.
+    const int latency = once.latencySamples();
+    for (std::size_t i = 38400 + (std::size_t) latency + 2048; i < 48000; ++i)
+        REQUIRE (a[0][i] == in[0][i - (std::size_t) latency]);
+}
+
+TEST_CASE ("Equalizer in linear phase mutes non-finite frames after its latency", "[eq]")
+{
+    Equalizer eq;
+    eq.prepare (48000.0, 2, EqPhase::linear);
+    eq.setSettings (goldenBands());
+    eq.reset();
+    auto x = programFrom (48000, 0, 1);
+    x[0][1000] = std::numeric_limits<float>::quiet_NaN();
+    x[1][2000] = std::numeric_limits<float>::infinity();
+    run (eq, x, 512);
+    const auto latency = (std::size_t) eq.latencySamples();
+    for (const auto& ch : x)
+        for (float v : ch)
+            REQUIRE (std::isfinite (v));
+    CHECK (x[0][1000 + latency] == 0.0f);
+    CHECK (x[1][1000 + latency] == 0.0f);
+    CHECK (x[0][2000 + latency] == 0.0f);
+    double tail = 0.0;
+    for (std::size_t i = 47000; i < 48000; ++i)
+        tail = std::max (tail, std::abs ((double) x[0][i]));
+    CHECK (tail > 0.01);
 }
