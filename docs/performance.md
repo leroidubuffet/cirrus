@@ -9,6 +9,7 @@ A mastering plugin sits at the end of the master bus, often next to a dozen othe
 | Delivery limiter, share of one core at 44.1 and 48 kHz | under 1.5% | 1.27% | met |
 | Default chain (limiter, meters, translation), share of one core at 44.1 and 48 kHz | under 3% | 2.07% | met |
 | Worst callback, 64 samples at 48 kHz, full chain | under 0.333 ms (a quarter of the 1.333 ms deadline) | 0.066 ms | met |
+| Worst callback, 64 samples at 44.1 and 48 kHz, each linear-phase engine with its settings moving | under 0.333 ms | 0.021 ms (EQ), 0.040 ms (multiband) | met |
 | Loading an instance (create, restore a session, prepare at 192 kHz, open the editor and draw its first frame) | under 200 ms | 50 ms, worst of 8 | met |
 
 The reference machine is an Apple M2 (macOS 26.5, Apple clang 16, Release build). Shares are processing time over audio time on one core, in 512-sample blocks, best of three 20 s runs.
@@ -54,6 +55,8 @@ The full chain switches every module on: the clipper (oversampled, drive 3 dB), 
 
 The callback figures measure the code, not the operating system. The same audio plays five times through a fresh chain, so callback k does the same work in every pass, and its cost is its fastest pass. A callback that is slow because of what it computes is slow in all five, so it still counts. A callback that is slow because the thread was preempted or interrupted is slow in only one pass, so it drops out. On a shared CI runner a single interruption can take several milliseconds, which says nothing about Cirrus. The slowest single timing, interruptions included, is still printed for reference.
 
+It also times every callback of each linear-phase engine at 64 samples, at 44.1 and 48 kHz, over 3 s after the warm-up and again fastest of five passes: the EQ with eight bands that use all four stereo entries, and the multiband compressor on four bands. Both design on the worker pool (`DesignMode::background`), and their settings move in every callback, so a design is always under way. A real block lasts 10.7 ms, enough for a worker to finish a design, but the bench runs far faster than real time, so after each callback it waits, untimed, for a design under way. Each design then lands at the next block and every block crossfades, which is the worst case.
+
 `--check` returns exit code 1 if a budget is missed. `--margin X` multiplies the budgets, for machines slower or noisier than the reference.
 
 The load time is the hidden Catch2 test `An instance loads in under 200 ms` (`tests/plugin/PerformanceTests.cpp`). It loads eight instances, the first one cold, and checks the slowest.
@@ -63,6 +66,17 @@ ctest runs both as `cli_bench` and `plugin_load_time`, labelled `perf`, one at a
 ## In CI
 
 Every build job runs `bench --check --margin 4` and adds the table to the job summary; `bench.json` is kept with the conformance results. GitHub's shared runners are slower and noisier than the reference machine, so the margin is there to catch large regressions, such as a filter that stops vectorizing or a stray allocation, without failing on noise. The figures on this page come from real hardware: run `cirrus-cli bench` on a Release build to reproduce them.
+
+## Linear-phase engines
+
+The linear-phase EQ and crossovers run FIRs of 2D + 1 taps (8193 at 48 kHz) as partitioned convolutions in blocks of P samples (512 at 48 kHz). Done the simple way, all of a block's work fell in the one callback that completed the block, and so did designing new filters when the settings changed. Issue #92 measured the EQ at about 0.2 ms for a block, and 4 to 4.5 ms for a block with a redesign, in a single callback: up to thirteen times the budget.
+
+Two changes follow ADR 0003:
+
+- **The convolution is spread over the next block.** When a block of input is complete, its work (an FFT per channel, the partition products and an inverse FFT per filter) is cut into steps with estimated costs, and each callback of the next block does the share due for the samples it brings. The output comes a block later, so the latency grows from D + P to D + 2P (5120 samples at 48 kHz, 107 ms). It stays constant, as ADR 0002 requires, and the output does not depend on the host's block size.
+- **Filters are designed on a worker.** `WorkerPool` is one pool per process, shared by every instance: up to two low-priority threads, started when the first engine joins and stopped when the last leaves. The audio thread hands a design over through a single atomic state word, keeps running the old filters, and crossfades to the new ones at the first block after they are ready. It never locks and never wakes a thread, since waking one is a system call; the workers look for work every millisecond while an engine is in the pool. Offline renders and tests design in the callback instead (`DesignMode::synchronous`), so their output depends only on the input and the settings; once designs have landed, the two modes give the same output, bit for bit.
+
+The worst callbacks are now 0.021 ms for the EQ and 0.040 ms for the multiband compressor, compressors included, with the settings moving in every callback.
 
 ## What was optimized
 

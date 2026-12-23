@@ -391,8 +391,8 @@ TEST_CASE ("Fft matches a direct DFT and inverts", "[multiband][fft]")
 
 TEST_CASE ("Linear-phase latency is about 100 ms at every rate", "[multiband]")
 {
-    for (auto [rate, latency] : { std::pair { 44100.0, 4608 }, std::pair { 48000.0, 4608 }, std::pair { 96000.0, 9216 },
-                                  std::pair { 192000.0, 18432 } })
+    for (auto [rate, latency] : { std::pair { 44100.0, 5120 }, std::pair { 48000.0, 5120 }, std::pair { 96000.0, 10240 },
+                                  std::pair { 192000.0, 20480 } })
     {
         MultibandCompressor m;
         m.prepare (rate, 2, CrossoverPhase::linear);
@@ -528,5 +528,60 @@ TEST_CASE ("Crossover: sending the same frequencies again changes nothing", "[mu
             repeated.process (pb.data(), 2, 64);
         }
         CHECK (a == b);
+    }
+}
+
+namespace
+{
+/** Three seconds through four linear-phase bands in 64-sample callbacks, the crossovers
+    moving at 0.5 s and 1 s. From waitFrom on, each callback waits for a design under way;
+    before, designs land whenever a worker finishes them. */
+std::vector<PlanarD> splitMoving (cirrus::core::DesignMode mode, int waitFrom)
+{
+    Crossover xo;
+    xo.prepare (48000.0, 2, CrossoverPhase::linear, mode);
+    xo.setBands (4, { 80.0, 600.0, 5000.0 });
+    xo.reset();
+    const auto x = programFrom (48000, 0, 3);
+    const int n = 3 * 48000;
+    std::vector<PlanarD> bands (4, PlanarD (2, std::vector<double> ((std::size_t) n)));
+    PlanarD in (2);
+    for (std::size_t ch = 0; ch < 2; ++ch)
+        in[ch].assign (x[ch].begin(), x[ch].end());
+    for (int start = 0; start < n; start += 64)
+    {
+        if (start == 24000)
+            xo.setBands (4, { 120.0, 900.0, 4000.0 });
+        if (start == 48000)
+            xo.setBands (4, { 60.0, 1500.0, 9000.0 });
+        const double* ip[2] { in[0].data() + start, in[1].data() + start };
+        std::array<std::array<double*, 2>, 4> bp {};
+        std::array<double* const*, 4> bpp {};
+        for (std::size_t b = 0; b < 4; ++b)
+        {
+            for (std::size_t ch = 0; ch < 2; ++ch)
+                bp[b][ch] = bands[b][ch].data() + start;
+            bpp[b] = bp[b].data();
+        }
+        xo.split (ip, 2, 64, bpp.data());
+        if (start >= waitFrom)
+            xo.waitForDesign();
+    }
+    return bands;
+}
+} // namespace
+
+TEST_CASE ("Linear-phase crossover designs on the worker pool and lands on the same bands", "[multiband][worker]")
+{
+    using cirrus::core::DesignMode;
+    const auto reference = splitMoving (DesignMode::synchronous, 0);
+    for (int waitFrom : { 0, 72000 })
+    {
+        INFO ("waiting from sample " << waitFrom);
+        const auto bands = splitMoving (DesignMode::background, waitFrom);
+        for (std::size_t b = 0; b < 4; ++b)
+            for (std::size_t ch = 0; ch < 2; ++ch)
+                for (std::size_t i = 2 * 48000; i < 3 * 48000; ++i)
+                    REQUIRE (bands[b][ch][i] == reference[b][ch][i]);
     }
 }

@@ -9,48 +9,57 @@
 
 namespace cirrus::core
 {
-void LinearPhaseEqualizer::prepare (double sampleRate, int numChannels)
+/** Bands to partition spectra: everything design needs, apart from the audio state. */
+struct LinearPhaseEqualizer::Designer
 {
-    sampleRate_ = sampleRate;
-    numChannels_ = numChannels;
-    entries_ = numChannels > 1 ? 4 : 1;
-    std::tie (d_, p_) = LinearPhaseCrossover::layout (sampleRate);
-    m_ = 4 * d_;
-    const int taps = 2 * d_ + 1, bins = 2 * d_ + 1;
-    conv_.prepare (p_, taps, numChannels);
-    designFft_.prepare (m_);
-
-    for (auto* set : { &current_, &next_ })
-        set->spectra.assign ((std::size_t) entries_ * conv_.kernelSize(), {});
-    history_.assign ((std::size_t) numChannels * (std::size_t) (d_ + p_), 0.0);
-    out_.assign ((std::size_t) numChannels * (std::size_t) p_, 0.0);
-    part_.assign ((std::size_t) p_, 0.0);
-    nextPart_.assign ((std::size_t) p_, 0.0);
-
-    phi_.resize ((std::size_t) bins);
-    for (int b = 0; b < bins; ++b)
+    void prepare (double sampleRate, int d, int p, int entries)
     {
-        const double s = std::sin (std::numbers::pi * b / (bins - 1) / 2.0);
-        phi_[(std::size_t) b] = s * s;
+        sampleRate_ = sampleRate;
+        d_ = d;
+        m_ = 4 * d;
+        entries_ = entries;
+        const int bins = 2 * d + 1, taps = 2 * d + 1;
+        fft_.prepare (m_);
+        transform_.prepare (p, taps);
+        phi_.resize ((std::size_t) bins);
+        for (int b = 0; b < bins; ++b)
+        {
+            const double s = std::sin (std::numbers::pi * b / (bins - 1) / 2.0);
+            phi_[(std::size_t) b] = s * s;
+        }
+        h_.assign ((std::size_t) bins, 0.0);
+        a_.assign (4 * (std::size_t) bins, 0.0);
+        z_.assign ((std::size_t) m_, {});
+        taps_.assign ((std::size_t) taps, 0.0);
+        taps2_.assign ((std::size_t) taps, 0.0);
     }
-    h_.assign ((std::size_t) bins, 0.0);
-    a_.assign (4 * (std::size_t) bins, 0.0);
-    z_.assign ((std::size_t) m_, {});
-    taps_.assign ((std::size_t) taps, 0.0);
-    taps2_.assign ((std::size_t) taps, 0.0);
-}
 
-void LinearPhaseEqualizer::reset (const Bands& bands) noexcept
+    std::size_t kernelSize() const noexcept { return transform_.kernelSize(); }
+
+    void design (const Bands& bands, Set& set) noexcept CIRRUS_NONBLOCKING;
+
+    double sampleRate_ = 48000.0;
+    int d_ = 0, m_ = 0, entries_ = 1;
+    Fft fft_;
+    KernelTransform transform_;
+    std::vector<double> phi_, h_;          // 2d + 1 bins; phi = sin^2(w / 2)
+    std::vector<double> a_;                // [4][2d + 1]: the product
+    std::array<bool, 4> touched_ {};
+    std::vector<Complex> z_;               // m
+    std::vector<double> taps_, taps2_;     // 2d + 1
+};
+
+struct LinearPhaseEqualizer::Task final : BackgroundTask
 {
-    conv_.reset();
-    std::fill (history_.begin(), history_.end(), 0.0);
-    std::fill (out_.begin(), out_.end(), 0.0);
-    historyPos_ = 0;
-    if (p_ > 0)
-        design (bands, current_);
-}
+    ~Task() override { leavePool(); }
+    void run() noexcept override { designer.design (bands, set); }
 
-void LinearPhaseEqualizer::design (const Bands& bands, Set& set) noexcept
+    Designer designer;
+    Bands bands {};  // the job: written by the audio thread before post()
+    Set set;         // the result
+};
+
+void LinearPhaseEqualizer::Designer::design (const Bands& bands, Set& set) noexcept
 {
     // eq.linear_response and eq.linear_kernels, step for step.
     const int bins = 2 * d_ + 1;
@@ -139,7 +148,7 @@ void LinearPhaseEqualizer::design (const Bands& bands, Set& set) noexcept
             z_[(std::size_t) b] = { a[e1][b], e2 >= 0 ? a[e2][b] : 0.0 };
         for (int b = 1; b < bins - 1; ++b)
             z_[(std::size_t) (m_ - b)] = z_[(std::size_t) b];
-        designFft_.inverse (z_.data());
+        fft_.inverse (z_.data());
         const double scale = 1.0 / m_;
         for (int t = 0; t < taps; ++t)
         {
@@ -147,9 +156,9 @@ void LinearPhaseEqualizer::design (const Bands& bands, Set& set) noexcept
             taps_[(std::size_t) t] = v.real() * scale;
             taps2_[(std::size_t) t] = v.imag() * scale;
         }
-        conv_.transformKernel (taps_.data(), taps, set.spectra.data() + (std::size_t) e1 * conv_.kernelSize());
+        transform_.transform (taps_.data(), taps, set.spectra.data() + (std::size_t) e1 * kernelSize());
         if (e2 >= 0)
-            conv_.transformKernel (taps2_.data(), taps, set.spectra.data() + (std::size_t) e2 * conv_.kernelSize());
+            transform_.transform (taps2_.data(), taps, set.spectra.data() + (std::size_t) e2 * kernelSize());
     };
     for (int e = 0; e < entries_; ++e)
     {
@@ -172,7 +181,61 @@ void LinearPhaseEqualizer::design (const Bands& bands, Set& set) noexcept
         flush (pending, -1);
 }
 
-void LinearPhaseEqualizer::entryOutput (const Set& set, int e, int j, double* out) noexcept
+LinearPhaseEqualizer::LinearPhaseEqualizer() : task_ (std::make_unique<Task>()) {}
+LinearPhaseEqualizer::~LinearPhaseEqualizer() = default;
+LinearPhaseEqualizer::LinearPhaseEqualizer (LinearPhaseEqualizer&&) noexcept = default;
+LinearPhaseEqualizer& LinearPhaseEqualizer::operator= (LinearPhaseEqualizer&&) noexcept = default;
+
+void LinearPhaseEqualizer::prepare (double sampleRate, int numChannels, DesignMode mode)
+{
+    task_->leavePool();  // no worker may touch what is reallocated below
+    mode_ = mode;
+    numChannels_ = numChannels;
+    entries_ = numChannels > 1 ? 4 : 1;
+    std::tie (d_, p_) = LinearPhaseCrossover::layout (sampleRate);
+    const int taps = 2 * d_ + 1;
+    // Per entry, the old filters' job and, while fading, the new ones'.
+    conv_.prepare (p_, taps, numChannels, 2 * entries_);
+    task_->designer.prepare (sampleRate, d_, p_, entries_);
+
+    for (auto* set : { &current_, &next_, &task_->set })
+    {
+        set->spectra.assign ((std::size_t) entries_ * conv_.kernelSize(), {});
+        set->entry = { Entry::identity, Entry::zero, Entry::zero, Entry::identity };
+    }
+    history_.assign ((std::size_t) numChannels * (std::size_t) (d_ + p_), 0.0);
+    parts_.assign ((std::size_t) entries_ * 2 * (std::size_t) p_, 0.0);
+    out_.assign ((std::size_t) numChannels * (std::size_t) p_, 0.0);
+    if (mode == DesignMode::background)
+        task_->joinPool();
+}
+
+void LinearPhaseEqualizer::reset (const Bands& bands) noexcept
+{
+    conv_.reset();
+    std::fill (history_.begin(), history_.end(), 0.0);
+    std::fill (out_.begin(), out_.end(), 0.0);
+    historyPos_ = 0;
+    if (fading_)
+        std::swap (current_, next_);  // the newer filters, at once: the output starts over anyway
+    fading_ = started_ = false;
+    if (p_ == 0)
+        return;
+    if (mode_ == DesignMode::synchronous)
+        task_->designer.design (bands, current_);
+    else
+    {
+        wanted_ = bands;
+        pending_ = true;
+    }
+}
+
+void LinearPhaseEqualizer::waitForDesign() const noexcept
+{
+    task_->waitUntilDone();
+}
+
+void LinearPhaseEqualizer::fill (const Set& set, int e, int j, double* out, PartitionedConvolution::Job* jobs, int& count) noexcept
 {
     switch (set.entry[(std::size_t) e])
     {
@@ -189,16 +252,13 @@ void LinearPhaseEqualizer::entryOutput (const Set& set, int e, int j, double* ou
             break;
         }
         case Entry::fir:
-            conv_.convolve (set.spectra.data() + (std::size_t) e * conv_.kernelSize(), j, out);
+            jobs[count++] = { set.spectra.data() + (std::size_t) e * conv_.kernelSize(), j, out };
             break;
     }
 }
 
-void LinearPhaseEqualizer::runBlock (const Bands& bands, bool redesign) noexcept
+void LinearPhaseEqualizer::beginBlock() noexcept
 {
-    if (redesign)
-        design (bands, next_);
-
     const int ring = d_ + p_;
     for (int ch = 0; ch < numChannels_; ++ch)
     {
@@ -207,38 +267,99 @@ void LinearPhaseEqualizer::runBlock (const Bands& bands, bool redesign) noexcept
         for (int i = 0; i < p_; ++i)
             hist[(historyPos_ + i) % ring] = in[i];
     }
-    conv_.advance();
 
+    std::array<PartitionedConvolution::Job, 8> jobs {};
+    int count = 0;
+    const int size = entries_ == 4 ? 2 : 1;
+    for (int e = 0; e < entries_; ++e)
+    {
+        const int j = e % size;
+        const auto old = current_.entry[(std::size_t) e];
+        // A copied or skipped entry that stays so is not crossfaded, which keeps it exact.
+        fade_[(std::size_t) e] = fading_ && ! (old != Entry::fir && next_.entry[(std::size_t) e] == old);
+        skip_[(std::size_t) e] = ! fade_[(std::size_t) e] && old == Entry::zero;
+        if (skip_[(std::size_t) e])
+            continue;
+        double* part = parts_.data() + (std::size_t) (2 * e) * (std::size_t) p_;
+        fill (current_, e, j, part, jobs.data(), count);
+        if (fade_[(std::size_t) e])
+            fill (next_, e, j, part + p_, jobs.data(), count);
+    }
+    conv_.begin (jobs.data(), count);
+    historyPos_ = (historyPos_ + p_) % ring;
+    started_ = true;
+}
+
+void LinearPhaseEqualizer::combine() noexcept
+{
     const int size = entries_ == 4 ? 2 : 1;
     for (int i = 0; i < size; ++i)
     {
         double* out = out_.data() + (std::size_t) i * (std::size_t) p_;
         std::fill (out, out + p_, 0.0);
+        if (! started_)
+            continue;
         for (int j = 0; j < size; ++j)
         {
             const int e = i * size + j;
-            const auto old = current_.entry[(std::size_t) e];
-            // A copied or skipped entry that stays so is not crossfaded, which keeps it exact.
-            const bool fade = redesign && ! (old != Entry::fir && next_.entry[(std::size_t) e] == old);
-            if (! fade && old == Entry::zero)
+            if (skip_[(std::size_t) e])
                 continue;
-            entryOutput (current_, e, j, part_.data());
-            if (fade)
+            double* part = parts_.data() + (std::size_t) (2 * e) * (std::size_t) p_;
+            if (fade_[(std::size_t) e])
             {
-                entryOutput (next_, e, j, nextPart_.data());
+                const double* next = part + p_;
                 for (int k = 0; k < p_; ++k)
                 {
                     const double w = (k + 1.0) / p_;
-                    part_[(std::size_t) k] = (1.0 - w) * part_[(std::size_t) k] + w * nextPart_[(std::size_t) k];
+                    part[k] = (1.0 - w) * part[k] + w * next[k];
                 }
             }
             for (int k = 0; k < p_; ++k)
-                out[k] += part_[(std::size_t) k];
+                out[k] += part[k];
         }
     }
-    historyPos_ = (historyPos_ + p_) % ring;
+}
 
-    if (redesign)
+void LinearPhaseEqualizer::endBlock (const Bands& bands, bool changed) noexcept
+{
+    // The previous block: its work finished, mixed into the output.
+    conv_.finish();
+    combine();
+    if (fading_)
+    {
         std::swap (current_, next_);
+        fading_ = false;
+    }
+
+    // Whether this block fades to new filters.
+    if (mode_ == DesignMode::synchronous)
+    {
+        if (changed)
+        {
+            task_->designer.design (bands, next_);
+            fading_ = true;
+        }
+    }
+    else
+    {
+        if (changed)
+        {
+            wanted_ = bands;
+            pending_ = true;
+        }
+        if (task_->done())
+        {
+            std::swap (next_, task_->set);
+            task_->collect();
+            fading_ = true;
+        }
+        if (pending_ && ! task_->busy())
+        {
+            task_->bands = wanted_;
+            task_->post();
+            pending_ = false;
+        }
+    }
+    beginBlock();
 }
 } // namespace cirrus::core

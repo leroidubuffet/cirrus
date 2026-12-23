@@ -164,13 +164,13 @@ def level_db(v):
 
 
 def test_linear_phase_is_neutral_bit_for_bit_after_its_latency():
-    d, p = eq.multiband.linear_layout(FS)
+    latency = eq.multiband.linear_latency(FS)
     x = program()
     for bands in ([], [{"kind": "bell", "freq": 1000.0, "gain_db": 0.0, "q": 1.0}],
                   [{"kind": "high_pass", "freq": 30.0, "q": 0.7, "enabled": False}]):
         y = eq.equalize_linear(x, FS, bands)
-        assert np.all(y[:, :d + p] == 0.0)
-        assert np.array_equal(y[:, d + p:], x[:, :-(d + p)])
+        assert np.all(y[:, :latency] == 0.0)
+        assert np.array_equal(y[:, latency:], x[:, :-latency])
 
 
 @pytest.mark.parametrize("f0", [100.0, 1000.0, 3000.0, 15000.0])
@@ -195,24 +195,24 @@ def test_linear_phase_kernels_are_symmetric():
 
 
 def test_linear_phase_left_and_right_bands_leave_the_other_channel_exact():
-    d, p = eq.multiband.linear_layout(FS)
+    latency = eq.multiband.linear_latency(FS)
     x = program()
     y = eq.equalize_linear(x, FS, [{"kind": "bell", "freq": 2000.0, "gain_db": 6.0, "q": 1.0, "placement": "left"}])
-    assert np.array_equal(y[1, d + p:], x[1, :-(d + p)])
-    assert not np.allclose(y[0, d + p:], x[0, :-(d + p)])
+    assert np.array_equal(y[1, latency:], x[1, :-latency])
+    assert not np.allclose(y[0, latency:], x[0, :-latency])
 
 
 def test_linear_phase_mutes_non_finite_frames_after_its_latency():
-    d, p = eq.multiband.linear_layout(FS)
+    latency = eq.multiband.linear_latency(FS)
     x = program()
     x[0, 1000] = np.nan
     y = eq.equalize_linear(x, FS, MS_BANDS)
     assert np.all(np.isfinite(y))
-    assert np.all(y[:, 1000 + d + p] == 0.0)
+    assert np.all(y[:, 1000 + latency] == 0.0)
 
 
 def test_linear_phase_mono():
     x = program()[:1]
     y = eq.equalize_linear(x, FS, [{"kind": "bell", "freq": 2000.0, "gain_db": 6.0, "q": 1.0, "placement": "side"}])
-    d, p = eq.multiband.linear_layout(FS)
-    assert np.array_equal(y[0, d + p:], x[0, :-(d + p)])
+    latency = eq.multiband.linear_latency(FS)
+    assert np.array_equal(y[0, latency:], x[0, :-latency])

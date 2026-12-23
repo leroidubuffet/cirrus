@@ -2,7 +2,7 @@
 
 `core::Equalizer` (issue #32) is the corrective EQ: up to eight bands, each placed on both channels, one of them, the mid or the side. The Python reference is `reference/cirrus_ref/eq.py`. The C++ class matches its golden outputs at 44.1, 48 and 96 kHz to within 6e-8, against a tolerance of 1e-6.
 
-It runs in minimum phase, with no latency, or in linear phase, at a constant latency of about 100 ms. The phase is chosen when the EQ is prepared, since only a change of phase mode may change the latency (ADR 0002). It takes mono or stereo.
+It runs in minimum phase, with no latency, or in linear phase, at a constant latency of about 107 ms at 48 kHz. The phase is chosen when the EQ is prepared, since only a change of phase mode may change the latency (ADR 0002). It takes mono or stereo.
 
 ## Settings
 
@@ -71,7 +71,7 @@ The magnitudes come from the φ = sin²(w/2) form of the design, |N|² = (b0 + b
 
 **Window.** None: cutting the FIR to its taps is the least-squares best FIR of that length, and every window tried (Hann, Blackman, Kaiser, Tukey) only made the worst error larger.
 
-**Length.** D and P are those of the linear-phase crossovers: 4096 and 512 samples at 44.1 and 48 kHz, doubled at 88.2 and 96 kHz and doubled again above. The latency is D + P: 4608 samples at 48 kHz, 96 ms. The FIR's resolution is about fs / 2D, 6 Hz, so a band narrower than that at low frequencies is smeared. Against the minimum-phase magnitude, from 20 Hz to 20 kHz at 48 kHz:
+**Length.** D and P are those of the linear-phase crossovers: 4096 and 512 samples at 44.1 and 48 kHz, doubled at 88.2 and 96 kHz and doubled again above. The latency is D + 2P: 5120 samples at 48 kHz, 107 ms (docs/multiband.md explains the 2P). The FIR's resolution is about fs / 2D, 6 Hz, so a band narrower than that at low frequencies is smeared. Against the minimum-phase magnitude, from 20 Hz to 20 kHz at 48 kHz:
 
 | Band | Worst error |
 |---|---|
@@ -88,11 +88,13 @@ The 40 Hz cut is 2.2 Hz wide and the FIR cannot resolve it: its notch comes out 
 
 **Running.** The FIRs run as uniformly partitioned FFT convolutions (overlap-save) in blocks of P, on the same `PartitionedConvolution` as the crossovers. Changes glide as in minimum phase, with one step per block: the FIRs are designed again and the output crossfades across the block from the old to the new. Kind and placement changes, and switching a pass filter, crossfade over one block. Sending the same settings again changes nothing.
 
-**Cost, and what is still to do.** The 20 s stereo programme renders through `eq-linear` in 0.13 s, against 0.05 s in minimum phase. The work comes once per block of P samples: about 0.2 ms, all in the host callback that completes the block. A block with a redesign costs much more, 4 to 4.5 ms at 48 to 192 kHz with all four matrix entries in use, because the FIRs are designed in that callback. That misses the callback budget (docs/performance.md) at small buffers, and the linear-phase crossovers have the same pattern. ADR 0003 already says how it should work: FIR design on the worker pool, and the convolution spread across callbacks. Issue #92 tracks that, and linear phase reaches the plugin only after it.
+**Real time.** A block's convolution is spread over the callbacks of the next block, and the FIRs can be designed on the shared worker pool (`DesignMode::background`) instead of in the callback (`DesignMode::synchronous`, which offline renders, the CLI and the goldens use). A design takes about 4 ms with all four matrix entries in use; in background mode the old filters keep running until it lands, usually at the next block, and the crossfade is the same. Once the designs have landed, both modes give the same output, bit for bit. Issue #92 measured the effect: before, a block cost about 0.2 ms, and a block with a redesign 4 to 4.5 ms, in a single callback. Now the worst callback at 64 samples is about 0.02 ms with the settings moving in every callback (docs/performance.md).
+
+**Cost.** The 20 s stereo programme renders through `eq-linear` in 0.13 s, against 0.05 s in minimum phase.
 
 ## Other details
 
-- No latency in minimum phase; D + P in linear phase.
+- No latency in minimum phase; D + 2P in linear phase.
 - The bands run in double precision; the output is rounded to float once.
 - A frame with a non-finite sample (NaN or infinity) is replaced by silence, so it cannot stay in the filters, and is output as 0.
 - The output does not depend on the host's block size, in either mode: renders with 37 and 512 sample blocks are identical.

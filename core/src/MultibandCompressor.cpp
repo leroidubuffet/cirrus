@@ -6,11 +6,11 @@
 
 namespace cirrus::core
 {
-void MultibandCompressor::prepare (double sampleRate, int numChannels, CrossoverPhase phase)
+void MultibandCompressor::prepare (double sampleRate, int numChannels, CrossoverPhase phase, DesignMode mode)
 {
     if (numChannels < 1 || numChannels > 64)
         throw std::invalid_argument ("MultibandCompressor: unsupported channel count");
-    crossover_.prepare (sampleRate, numChannels, phase);
+    crossover_.prepare (sampleRate, numChannels, phase, mode);
     badDelay_.assign ((std::size_t) crossover_.latencySamples(), 0);
     for (auto& c : compressors_)
         c.prepare (sampleRate, numChannels);

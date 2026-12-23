@@ -2,7 +2,7 @@
 
 `core::MultibandCompressor` (issue #34) splits the signal with `core::Crossover`, compresses each band with its own [wideband compressor](compressor.md) and sums the bands. The Python reference is `reference/cirrus_ref/multiband.py`. The C++ classes match its golden outputs at 44.1, 48 and 96 kHz to within 4e-12, against a tolerance of 1e-6.
 
-Two kinds of crossover share the same band magnitudes. Linkwitz-Riley IIR crossovers are minimum phase and add no latency. Linear-phase crossovers remove the phase shift at a constant latency of about 100 ms. The phase is chosen in `prepare`, because it sets the latency: ADR 0002 ties it to the global phase mode, so Zero latency and Natural use the IIR crossovers and Linear the linear-phase ones.
+Two kinds of crossover share the same band magnitudes. Linkwitz-Riley IIR crossovers are minimum phase and add no latency. Linear-phase crossovers remove the phase shift at a constant latency of about 107 ms at 48 kHz. The phase is chosen in `prepare`, because it sets the latency: ADR 0002 ties it to the global phase mode, so Zero latency and Natural use the IIR crossovers and Linear the linear-phase ones.
 
 ## Settings
 
@@ -39,18 +39,20 @@ Tests check the sum against the allpass chain to within 1e-12 for one to four ba
 
 An error of −68 dB moves the 20 Hz bands by less than 0.004 dB, and the sum is exact whatever the error.
 
-**Latency.** The FIRs run as uniformly partitioned FFT convolutions in blocks of P samples, which adds P to the filters' own delay D. Both scale with the rate, so the latency is about 100 ms everywhere, whatever the settings:
+**Latency.** The FIRs run as uniformly partitioned FFT convolutions in blocks of P samples. A block is collected while the previous one is output, and its convolution is then spread over the callbacks of the next block, so that no single callback carries it (issue #92, ADR 0003). That adds 2P to the filters' own delay D. Both scale with the rate, so the latency is about the same everywhere, whatever the settings:
 
 | Rate | D | P | Latency |
 |---|---|---|---|
-| 44.1 kHz | 4096 | 512 | 4608 samples (104 ms) |
-| 48 kHz | 4096 | 512 | 4608 samples (96 ms) |
-| 88.2, 96 kHz | 8192 | 1024 | 9216 samples (104, 96 ms) |
-| 176.4, 192 kHz | 16384 | 2048 | 18432 samples (104, 96 ms) |
+| 44.1 kHz | 4096 | 512 | 5120 samples (116 ms) |
+| 48 kHz | 4096 | 512 | 5120 samples (107 ms) |
+| 88.2, 96 kHz | 8192 | 1024 | 10240 samples (116, 107 ms) |
+| 176.4, 192 kHz | 16384 | 2048 | 20480 samples (116, 107 ms) |
 
-The work happens once per block of P samples, and the output does not depend on the host's block size: renders with 64 and 4096 sample blocks are identical.
+The output does not depend on the host's block size: renders with 64 and 4096 sample blocks are identical.
 
 **Changing a crossover.** A new frequency is reached in steps over 20 ms, one per block: each step designs the new filters and crossfades from the old filters' output to the new across the block. With neutral bands the output stays the delayed input within 1e-6 even while both crossovers swing back and forth every 10 ms.
+
+**Where the filters are designed.** `DesignMode::synchronous` designs them in the callback that ends the block where they change, so the output depends only on the input and the settings: offline renders, the CLI and the goldens use it. `DesignMode::background` hands the design to the shared worker pool (`WorkerPool`, ADR 0003) and keeps running the old filters until the new ones arrive, usually at the next block; the crossfade is the same. Once the designs have landed, both modes give the same output, bit for bit. In real time the worst callback at 64 samples is about 0.04 ms with the crossovers moving in every callback (docs/performance.md).
 
 ## Null behaviour
 
@@ -73,7 +75,7 @@ The figures match the wideband compressor's, since each band's compressor uses t
 - The bands are kept in double precision until they are summed.
 - `gainReductionDb (band)` reports each band's deepest reduction in the last block, for meters.
 - Long silence can leave the filters holding subnormal numbers, which are slow on some processors. The plugin processes with denormals flushed to zero; other hosts of the core should do the same.
-- Cost: the 20 s stereo test programme at 48 kHz renders with three bands on an Apple M2 in 0.09 s with minimum-phase crossovers (about 220 times real time) and 0.22 s with linear-phase ones (about 90 times). The linear-phase work comes once per block of P samples, all in the host callback that completes it, and a crossover change designs the FIRs in that callback too: that misses the callback budget at small buffers, and issue #92 moves it onto the worker pool and spreads it across callbacks (ADR 0003) before linear phase reaches the plugin.
+- Cost: the 20 s stereo test programme at 48 kHz renders with three bands on an Apple M2 in 0.09 s with minimum-phase crossovers (about 220 times real time) and 0.22 s with linear-phase ones (about 90 times). In real time the convolution is spread across callbacks and the design runs on the worker pool, so the callback budget holds at 64 samples (#92).
 
 ## Trying it
 

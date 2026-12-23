@@ -116,7 +116,7 @@ std::map<std::string, Module> makeModules()
                              return equalizer->latencySamples();
                          },
                          [equalizer] (float* const* ch, int c, int s) { equalizer->process (ch, c, s); } } },
-        { "eq-linear", Module { "The eq curve in linear phase: each band's magnitude, no phase, about 100 ms latency",
+        { "eq-linear", Module { "The eq curve in linear phase: each band's magnitude, no phase, about 107 ms latency",
                                 [linearEqualizer, curve] (const Audio& a, int)
                                 {
                                     linearEqualizer->prepare (a.sampleRate, a.numChannels(), core::EqPhase::linear);
@@ -135,7 +135,7 @@ std::map<std::string, Module> makeModules()
                                     return multiband->latencySamples();
                                 },
                                 [multiband] (float* const* ch, int c, int s) { multiband->process (ch, c, s); } } },
-        { "multiband-linear", Module { "Multiband compressor with its defaults on linear-phase crossovers (about 100 ms latency)",
+        { "multiband-linear", Module { "Multiband compressor with its defaults on linear-phase crossovers (about 107 ms latency)",
                                        [multibandLinear] (const Audio& a, int)
                                        {
                                            multibandLinear->prepare (a.sampleRate, a.numChannels(), core::CrossoverPhase::linear);

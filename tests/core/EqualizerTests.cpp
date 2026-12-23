@@ -254,7 +254,7 @@ namespace
 {
 int linearLatency (double rate)
 {
-    return rate <= 50000.0 ? 4608 : rate <= 100000.0 ? 9216 : 18432;
+    return rate <= 50000.0 ? 5120 : rate <= 100000.0 ? 10240 : 20480;
 }
 } // namespace
 
@@ -437,4 +437,80 @@ TEST_CASE ("Equalizer in linear phase mutes non-finite frames after its latency"
     for (std::size_t i = 47000; i < 48000; ++i)
         tail = std::max (tail, std::abs ((double) x[0][i]));
     CHECK (tail > 0.01);
+}
+
+namespace
+{
+/** Three seconds of programme in 64-sample callbacks, the settings changing at 0.5 s (a
+    glide) and at 1 s (a kind and a placement), through a linear-phase EQ in the given mode.
+    From waitFrom on, each callback waits for a design under way, so it lands at the next
+    block; before, designs land whenever a worker finishes them. The test runs far faster
+    than real time, so without waiting a design could still be under way at the end. */
+Planar runChanging (cirrus::core::DesignMode mode, int waitFrom)
+{
+    Equalizer eq;
+    eq.prepare (48000.0, 2, EqPhase::linear, mode);
+    auto s = goldenBands();
+    eq.setSettings (s);
+    eq.reset();
+    auto x = programFrom (48000, 0, 3);
+    std::vector<float*> ptrs (2);
+    for (int start = 0; start < 3 * 48000; start += 64)
+    {
+        if (start == 24000)
+        {
+            s.bands[0].gainDb += 4.0;
+            s.bands[2].freqHz *= 1.5;
+            eq.setSettings (s);
+        }
+        if (start == 48000)
+        {
+            s.bands[1].kind = EqKind::lowShelf;
+            s.bands[3].placement = EqPlacement::side;
+            eq.setSettings (s);
+        }
+        for (int ch = 0; ch < 2; ++ch)
+            ptrs[(std::size_t) ch] = x[(std::size_t) ch].data() + start;
+        eq.process (ptrs.data(), 2, 64);
+        if (start >= waitFrom)
+            eq.waitForDesign();
+    }
+    return x;
+}
+} // namespace
+
+TEST_CASE ("Equalizer in linear phase designs on the worker pool and lands on the same output", "[eq][worker]")
+{
+    using cirrus::core::DesignMode;
+    const auto reference = runChanging (DesignMode::synchronous, 0);
+    // Once every design has landed the filters are the same, and so is the output, bit for
+    // bit: in the last second, whether each design lands at the next block or whenever a
+    // worker gets to it.
+    for (int waitFrom : { 0, 72000 })
+    {
+        INFO ("waiting from sample " << waitFrom);
+        const auto y = runChanging (DesignMode::background, waitFrom);
+        for (std::size_t ch = 0; ch < 2; ++ch)
+            for (std::size_t i = 2 * 48000; i < 3 * 48000; ++i)
+                REQUIRE (y[ch][i] == reference[ch][i]);
+    }
+}
+
+TEST_CASE ("The worker pool stops its threads when the last engine leaves", "[eq][worker]")
+{
+    auto& pool = cirrus::core::WorkerPool::instance();
+    {
+        std::vector<Equalizer> eqs (6);
+        for (auto& eq : eqs)
+            eq.prepare (48000.0, 2, EqPhase::linear, cirrus::core::DesignMode::background);
+        CHECK (pool.threadCount() >= 1);
+        CHECK (pool.threadCount() <= 2);
+        // Prepared again in synchronous mode, an engine leaves the pool.
+        for (auto& eq : eqs)
+            eq.prepare (48000.0, 2, EqPhase::linear);
+        CHECK (pool.threadCount() == 0);
+        eqs[0].prepare (48000.0, 2, EqPhase::linear, cirrus::core::DesignMode::background);
+        CHECK (pool.threadCount() >= 1);
+    }
+    CHECK (pool.threadCount() == 0);
 }

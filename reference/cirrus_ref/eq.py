@@ -225,7 +225,7 @@ def equalize(x: np.ndarray, sample_rate: float, bands: list[dict]) -> np.ndarray
 # An entry that no band touches is exactly 1 on the diagonal or 0 off it; those are not
 # filtered but copied or skipped, so a neutral EQ is the input delayed, bit for bit. The
 # FIRs run as partitioned FFT convolutions in blocks of P, like the linear-phase
-# crossovers, and the latency is D + P (multiband.linear_layout), whatever the settings.
+# crossovers, and the latency is D + 2P (multiband.linear_latency), whatever the settings.
 
 
 def magnitude(coeffs, w: np.ndarray) -> np.ndarray:
@@ -287,9 +287,9 @@ def linear_kernels(bands: list[dict], sample_rate: float, channels: int):
 
 
 def equalize_linear(x: np.ndarray, sample_rate: float, bands: list[dict]) -> np.ndarray:
-    """As equalize, in linear phase: the output is delayed by D + P."""
+    """As equalize, in linear phase: the output is delayed by D + 2P."""
     d, p = multiband.linear_layout(sample_rate)
-    latency = d + p
+    latency = multiband.linear_latency(sample_rate)
     x = np.array(x, dtype=np.float64)
     channels, frames = x.shape
     bad = ~np.all(np.isfinite(x), axis=0)
@@ -306,6 +306,6 @@ def equalize_linear(x: np.ndarray, sample_rate: float, bands: list[dict]) -> np.
                 continue
             y[i] += signal.fftconvolve(x[j], k)[:frames]
     out = np.zeros_like(y)
-    out[:, p:] = y[:, :frames - p]
+    out[:, 2 * p:] = y[:, :frames - 2 * p]
     out[:, np.concatenate([np.zeros(latency, dtype=bool), bad[:frames - latency]])] = 0.0
     return out

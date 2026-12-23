@@ -19,6 +19,7 @@ add_library(cirrus_core STATIC
     src/Translation.cpp
     src/TruePeakLimiter.cpp
     src/Version.cpp
+    src/WorkerPool.cpp
     include/cirrus/core/Chain.h
     include/cirrus/core/Clipper.h
     include/cirrus/core/Compressor.h
@@ -39,10 +40,13 @@ add_library(cirrus_core STATIC
     include/cirrus/core/Translation.h
     include/cirrus/core/TruePeakLimiter.h
     include/cirrus/core/Realtime.h
-    include/cirrus/core/Version.h)
+    include/cirrus/core/Version.h
+    include/cirrus/core/WorkerPool.h)
 add_library(cirrus::core ALIAS cirrus_core)
 
 target_include_directories(cirrus_core PUBLIC include)
+find_package(Threads REQUIRED)
+target_link_libraries(cirrus_core PUBLIC Threads::Threads)
 target_compile_features(cirrus_core PUBLIC cxx_std_20)
 target_compile_definitions(cirrus_core PRIVATE
     CIRRUS_VERSION_STRING="${PROJECT_VERSION}"
